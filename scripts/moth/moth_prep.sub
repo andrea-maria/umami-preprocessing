@@ -1,8 +1,10 @@
 # One job per line of <base_dir>/prep.args; submitted by `moth_prep.sh submit`, which sets
 # script=<this dir>/moth_prep.sh and logdir=<base_dir>/logs/prep.
 # NIKHEF Stoomboot: accounting_group is required, JobCategory sets the wall time
-# (short = 4 h). The repo .venv (uv-managed CPython on /project) runs on the Debian
-# workers as is, so no Singularity image is needed.
+# (short = 4 h). The schedd requires +UseOS or +SingularityImage (not both); the el9 image
+# binds /project, so the repo .venv (uv-managed CPython on /project) runs inside it.
++SingularityImage     = "/cvmfs/atlas.cern.ch/repo/containers/fs/singularity/x86_64-almalinux9"
++SingularityBindCVMFS = True
 universe         = vanilla
 executable       = $(script)
 arguments        = job $(args)
