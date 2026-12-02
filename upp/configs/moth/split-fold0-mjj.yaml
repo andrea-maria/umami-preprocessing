@@ -1,7 +1,6 @@
 # split-fold0.yaml plus the pair mass window 110-130 GeV, applied to every split
 # (global_cuts are applied to test too, region cuts are not).
-# The input files are already cut to this window by `pairing.py flavour --mass-window`;
-# repeating it here keeps the config correct on unfiltered pair files.
+# This is the only place the window is applied: the input pair files are not cut.
 train:
   - [eventFoldHash, "%4!=", 0]
   - [eventNumber, "%10<=", 8]

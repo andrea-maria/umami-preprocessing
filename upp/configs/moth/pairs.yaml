@@ -1,6 +1,7 @@
 # MOTH pair tagger (resonance -> bb on a jet pair), fold 0.
-# Inputs: moth2 pair files after `pairing.py flavour --mass-window 110000 130000`
-# (adds pairFlavour, keeps 110 <= m_jj <= 130 GeV), under <base_dir>/ntuples/pairs/.
+# Inputs: moth2 pair files after `pairing.py flavour` (adds pairFlavour), under
+# <base_dir>/ntuples/pairs/. The 110 <= m_jj <= 130 GeV window is applied here, in the
+# global_cuts (split-fold0-mjj.yaml), for every split.
 # Signal: H->bb pairs (pairLabel 3) of HH->4b 603404. Background: QCD JZ1-4 and ttbar pairs,
 # balanced in the classes bb, bc, bl, cc, cl, ll; taus dropped (pairFlavour -1 matches no class).
 # All classes resampled (countup) to the signal pair pT and to equal counts.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Prepare the MOTH (dump-pairs) files for UPP, one job per input file:
-#   pairs: pairing.py flavour --mass-window LOW HIGH  -> <base>/ntuples/pairs/<container>/<file>
+#   pairs: pairing.py flavour [--mass-window LOW HIGH] -> <base>/ntuples/pairs/<container>/<file>
 #   jets:  pairing.py split                           -> <base>/ntuples/jets/<container>/<file>
 #
 # Usage:
@@ -14,7 +14,8 @@
 # lists only the files still missing. Settings (environment, defaults in brackets):
 #   PAIR_DSIDS [603404 801166 801167 801168 801169 601589]  samples for the pair tagger
 #   JET_DSIDS  [801166 801167 801168 801169 601589]         samples for the per-jet b-tagger
-#   MASS_WINDOW ["110000 130000"]                           pair_mass window [MeV]
+#   MASS_WINDOW [empty]  optional pair_mass window "LOW HIGH" [MeV] applied already here; by
+#                        default the window is only applied in UPP (global_cuts of pairs.yaml)
 #   UPP_VENV   [/project/atlas/Users/amaria/umami-preprocessing/.venv]
 #   MOTH_PAIRING [/project/atlas/Users/amaria/TDD/training-dataset-dumper/FTagDumper/python/pairing.py]
 set -euo pipefail
@@ -23,7 +24,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG_DIR="$(cd "${SCRIPT_DIR}/../../upp/configs/moth" && pwd)"
 PAIR_DSIDS="${PAIR_DSIDS:-603404 801166 801167 801168 801169 601589}"
 JET_DSIDS="${JET_DSIDS:-801166 801167 801168 801169 601589}"
-MASS_WINDOW="${MASS_WINDOW:-110000 130000}"
+MASS_WINDOW="${MASS_WINDOW:-}"
 UPP_VENV="${UPP_VENV:-/project/atlas/Users/amaria/umami-preprocessing/.venv}"
 MOTH_PAIRING="${MOTH_PAIRING:-/project/atlas/Users/amaria/TDD/training-dataset-dumper/FTagDumper/python/pairing.py}"
 
@@ -58,7 +59,7 @@ write_args() {
             fi
         done
     }
-    add flavour "${PAIR_DSIDS}" pairs "--mass-window ${MASS_WINDOW}"
+    add flavour "${PAIR_DSIDS}" pairs "${MASS_WINDOW:+--mass-window ${MASS_WINDOW}}"
     add split "${JET_DSIDS}" jets
     echo "${args_file}: ${n_new} job(s), ${n_done} output(s) already there"
 }
