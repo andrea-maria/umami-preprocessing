@@ -11,5 +11,14 @@ fi
 IMAGE="${UPP_IMAGE:-${DEFAULT_IMAGE}}"
 BINDS="${UPP_BINDS:-/home,/tmp}"
 
+# UPP_IMAGE=none: no container, run with a local installation (UPP_VENV, if set, is activated)
+if [[ "${IMAGE}" == "none" ]]; then
+    if [[ -n "${UPP_VENV:-}" ]]; then
+        # shellcheck disable=SC1091
+        source "${UPP_VENV}/bin/activate"
+    fi
+    exec "${SCRIPT_DIR}/run_stage.sh" "$@"
+fi
+
 apptainer exec --contain --pwd "${PWD}" -B "${BINDS}" -B "${PWD}" -B "${SCRIPT_DIR}" \
     "${IMAGE}" "${SCRIPT_DIR}/run_stage.sh" "$@"

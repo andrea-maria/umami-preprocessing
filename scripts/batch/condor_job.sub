@@ -12,7 +12,7 @@ universe       = vanilla
 executable     = $(batch_dir)/condor_batch.sh
 arguments      = $(args)
 batch_name     = $(batch_name)
-environment    = "UPP_IMAGE=$(upp_image) UPP_BINDS=$(upp_binds)"
+environment    = "UPP_IMAGE=$(upp_image) UPP_BINDS=$(upp_binds) UPP_VENV=$(upp_venv)"
 output         = logs/output/$(ClusterId).$(ProcId).out
 error          = logs/error/$(ClusterId).$(ProcId).err
 log            = logs/$(ClusterId).log

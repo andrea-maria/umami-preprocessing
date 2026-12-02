@@ -1,0 +1,77 @@
+# MOTH pair tagger (resonance -> bb on a jet pair), fold 0.
+# Inputs: moth2 pair files after `pairing.py flavour --mass-window 110000 130000`
+# (adds pairFlavour, keeps 110 <= m_jj <= 130 GeV), under <base_dir>/ntuples/pairs/.
+# Signal: H->bb pairs (pairLabel 3) of HH->4b 603404. Background: QCD JZ1-4 and ttbar pairs,
+# balanced in the classes bb, bc, bl, cc, cl, ll; taus dropped (pairFlavour -1 matches no class).
+# All classes resampled (countup) to the signal pair pT and to equal counts.
+variables: !include pairs-variables.yaml
+global_cuts: !include split-fold0-mjj.yaml
+
+hh4b: &hh4b
+  name: hh4b
+  pattern: pairs/user.amaria.moth2.603404.*/*.h5
+qcd: &qcd
+  name: qcd
+  equal_global_objects: True
+  pattern:
+    - pairs/user.amaria.moth2.801166.*/*.h5
+    - pairs/user.amaria.moth2.801167.*/*.h5
+    - pairs/user.amaria.moth2.801168.*/*.h5
+    - pairs/user.amaria.moth2.801169.*/*.h5
+ttbar: &ttbar
+  name: ttbar
+  pattern: pairs/user.amaria.moth2.601589.*/*.h5
+
+mjj: &mjj
+  name: mjj
+  cuts: []
+
+components:
+  - region:
+      <<: *mjj
+    sample:
+      <<: *hh4b
+    classes: [resbb]
+    num_global_objects: auto
+
+  - region:
+      <<: *mjj
+    sample:
+      <<: *qcd
+    classes: [bb, bc, bl, cc, cl, ll]
+    num_global_objects: auto
+
+  - region:
+      <<: *mjj
+    sample:
+      <<: *ttbar
+    classes: [bb, bc, bl, cc, cl, ll]
+    num_global_objects: auto
+
+auto_counts:
+  class_ratios:
+    resbb: 1
+    bb: 1
+    bc: 1
+    bl: 1
+    cc: 1
+    cl: 1
+    ll: 1
+
+resampling:
+  target: resbb
+  method: countup
+  sampling_fraction: auto
+  variables:
+    pair_pt:
+      bins: [[0, 300_000, 30], [300_000, 1_000_000, 14], [1_000_000, 3_000_000, 4]]
+
+global:
+  global_name: pairs
+  class_config: pair-classes.yaml
+  batch_size: 1_000_000
+  num_global_objects_estimate: 1_000_000
+  base_dir: /data/atlas/users/amaria/upp/moth
+  ntuple_dir: ntuples
+  components_dir: pairs-fold0/components
+  out_dir: pairs-fold0/output

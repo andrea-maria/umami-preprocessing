@@ -10,6 +10,10 @@ if [[ ! -e "${DEFAULT_IMAGE}" ]]; then
 fi
 IMAGE="${UPP_IMAGE:-${DEFAULT_IMAGE}}"
 BINDS="${UPP_BINDS:-/home,/tmp}"
+# Local installation used when UPP_IMAGE=none (activated in the job if set)
+VENV="${UPP_VENV:-}"
+# Extra HTCondor submit lines, separated by ';' (e.g. site accounting group, wall-time class)
+CONDOR_APPEND="${UPP_CONDOR_APPEND:-}"
 
 # Batch scheduler: slurm or condor; empty means auto-detect
 SCHEDULER=""
@@ -51,6 +55,7 @@ build_job_name() {
     resampling)      slugify "${prefix}-resampling-${1:-region}-${2:-split}" ;;
     merge)           slugify "${prefix}-merge-${1:-split}" ;;
     normalise|normalize) slugify "${prefix}-normalise" ;;
+    estimate)        slugify "${prefix}-estimate" ;;
     plotting)        slugify "${prefix}-plotting-${1:-split}" ;;
     sequential|*)    slugify "${prefix}-seq" ;;
   esac
@@ -154,6 +159,12 @@ print_resolved_config() {
   printf '  CONFIG     : %s\n' "$CONFIG"
   printf '  SCHEDULER  : %s\n' "$SCHEDULER"
   printf '  IMAGE      : %s\n' "$IMAGE"
+  if [[ -n "$VENV" ]]; then
+    printf '  VENV       : %s\n' "$VENV"
+  fi
+  if [[ -n "$CONDOR_APPEND" ]]; then
+    printf '  CONDOR_APPEND : %s\n' "$CONDOR_APPEND"
+  fi
   printf '  THROTTLE   : %s\n' "$THROTTLE"
   if [[ ${#ALL_ROWS[@]} -gt 0 ]]; then
     printf '  COMPONENTS : %s\n' "${#COMPONENTS[@]}"
@@ -181,7 +192,7 @@ interactive_mode() {
   echo "No mode provided. Entering interactive mode."
   echo
   echo "Available modes:"
-  echo "  sequential prepare fine_resampling resampling merge normalise plotting"
+  echo "  sequential estimate prepare fine_resampling resampling merge normalise plotting"
   echo
 
   MODE="$(prompt_with_default "Select mode" "prepare")"
@@ -248,12 +259,27 @@ condor_submit_all() {
   bname="$(slugify "upp-$(basename "${CONFIG%.*}")-${MODE:-sequential}")"
   local args_file="${PWD}/logs/condor_${MODE:-sequential}.args"
 
+  # Site-specific submit lines from UPP_CONDOR_APPEND; -append lines precede the queue
+  # statement, so they also override settings of condor_job.sub (e.g. request_memory)
+  local -a extra=()
+  local -a lines=()
+  local line
+  IFS=';' read -r -a lines <<< "$CONDOR_APPEND"
+  for line in "${lines[@]}"; do
+    line="$(printf '%s' "$line" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
+    if [[ -n "$line" ]]; then
+      extra+=(-append "$line")
+    fi
+  done
+
   local -a cmd=(
     condor_submit
     "batch_dir=${SCRIPT_DIR}"
     "batch_name=${bname}"
     "upp_image=${IMAGE}"
     "upp_binds=${BINDS}"
+    "upp_venv=${VENV}"
+    "${extra[@]}"
     "${SCRIPT_DIR}/condor_job.sub"
     -queue "args from ${args_file}"
   )
@@ -285,6 +311,7 @@ Modes:
   resampling             # one job per region and split
   merge                  # one job per split
   normalise|normalize    # one job
+  estimate               # one job: estimate_object_counts (num_global_objects: auto)
   plotting               # one job per split
 
 Options:
@@ -300,6 +327,10 @@ Options:
 Env (still supported):
   UPP_IMAGE=<uri>        # container image (unpacked dir, local .sif or docker:// URI)
   UPP_BINDS=<paths>      # comma-separated bind paths (default: /home,/tmp)
+                         # UPP_IMAGE=none: no container, use a local installation
+  UPP_VENV=<dir>         # with UPP_IMAGE=none: virtualenv activated in the job
+  UPP_CONDOR_APPEND=<l>  # extra HTCondor submit lines separated by ';', e.g.
+                         #   'accounting_group = atlas; request_memory = 16 GB'
   THROTTLE=<seconds>     # same as --throttle
   DRY_RUN=1              # same as --dry-run
 
@@ -471,6 +502,11 @@ main() {
       for split in "${SPLITS[@]}"; do
         submit "merge" "$split"
       done
+      ;;
+
+    estimate)
+      echo "Start submission for the object count estimate..."
+      submit "estimate"
       ;;
 
     normalise|normalize)

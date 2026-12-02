@@ -1,0 +1,63 @@
+# Per-jet b-tagger for the MOTH benchmark, fold 0 (same events per fold as pairs.yaml).
+# Inputs: moth2 pair files split into jets by `pairing.py split` (each jet once, events with
+# >= 2 jets, at most the 6 leading jets), under <base_dir>/ntuples/jets/.
+# b-jets from ttbar and QCD JZ1-4, c- and light jets from QCD; taus dropped (no taujets class).
+# All classes resampled (countup) to the c-jet (pT, mass) distribution and to equal counts.
+variables: !include jets-variables.yaml
+global_cuts: !include split-fold0.yaml
+
+qcd: &qcd
+  name: qcd
+  equal_global_objects: True
+  pattern:
+    - jets/user.amaria.moth2.801166.*/*.h5
+    - jets/user.amaria.moth2.801167.*/*.h5
+    - jets/user.amaria.moth2.801168.*/*.h5
+    - jets/user.amaria.moth2.801169.*/*.h5
+ttbar: &ttbar
+  name: ttbar
+  pattern: jets/user.amaria.moth2.601589.*/*.h5
+
+inclusive: &inclusive
+  name: inclusive
+  cuts: []
+
+components:
+  - region:
+      <<: *inclusive
+    sample:
+      <<: *ttbar
+    classes: [bjets]
+    num_global_objects: auto
+
+  - region:
+      <<: *inclusive
+    sample:
+      <<: *qcd
+    classes: [bjets, cjets, ujets]
+    num_global_objects: auto
+
+auto_counts:
+  class_ratios:
+    bjets: 1
+    cjets: 1
+    ujets: 1
+
+resampling:
+  target: cjets
+  method: countup
+  sampling_fraction: auto
+  variables:
+    pt_btagJes:
+      bins: [[20_000, 250_000, 46], [250_000, 1_000_000, 30], [1_000_000, 4_000_000, 12]]
+    mass:
+      bins: [[0, 60_000, 30], [60_000, 300_000, 12]]
+
+global:
+  global_name: jets
+  batch_size: 1_000_000
+  num_global_objects_estimate: 2_000_000
+  base_dir: /data/atlas/users/amaria/upp/moth
+  ntuple_dir: ntuples
+  components_dir: jets-fold0/components
+  out_dir: jets-fold0/output

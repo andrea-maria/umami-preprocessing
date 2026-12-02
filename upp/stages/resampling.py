@@ -112,6 +112,8 @@ class Resampling:
             bins=self.config.flat_bins,
         )
         assert target_pdf.shape == _hist.shape
+        # with a single resampling variable the bin numbers come as shape (n,), not (1, n)
+        binnumbers = np.atleast_2d(binnumbers)
 
         # Loop over bins and select relevant objects (indicies)
         all_idx = []
@@ -122,8 +124,9 @@ class Resampling:
             all_idx.append(idx)
         idx = np.concatenate(all_idx).astype(int)
 
-        # If not enough objects are found, re-use randomly some of them
-        if len(idx) < num_global_objects:
+        # If not enough objects are found, re-use randomly some of them; a batch with no
+        # object in any populated target bin contributes nothing (rng.choice needs objects)
+        if 0 < len(idx) < num_global_objects:
             idx = np.concatenate([idx, self.rng.choice(idx, num_global_objects - len(idx))])
 
         # Shuffle the object indicies

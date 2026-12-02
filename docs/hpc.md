@@ -72,7 +72,8 @@ srun apptainer exec --contain --pwd "$PWD" -B "$PWD" -B /home -B /tmp \
 Working out how many objects your components can provide
 ([`estimate_object_counts`](run.md#additional-scripts-object-count-estimate)) reads a large part
 of your inputs and should run as a batch job as well. It is a single job for the whole config,
-not one per component, and it is not one of the `submit.sh` modes:
+not one per component: submit it with the `estimate` mode of `submit.sh`
+(`./batch/submit.sh --config <path/to/config.yaml> estimate`), or by hand, e.g. on Slurm:
 
 ```bash
 #!/usr/bin/env bash
@@ -161,6 +162,7 @@ The available modes and the jobs they submit:
 | Mode | Jobs | `preprocess` flags per job |
 |------|------|----------------------------|
 | `sequential` | 1 | full chain (`--prep`, `--resample`, `--merge`, `--norm`, `--plot`) |
+| `estimate` | 1 | `estimate_object_counts` (not `preprocess`) |
 | `prepare` | one per component and split | `--prep --component <c> --split <s>` |
 | `resampling` | one per region and split | `--resample --region <r> --split <s>` |
 | `fine_resampling` | one per component and split | `--resample --region <r> --component <c> --split <s>` |
@@ -211,12 +213,21 @@ on the login node instead of inside the batch jobs.
 |----------|---------|---------|
 | `UPP_IMAGE` | CVMFS-unpacked image if present, else `docker://...upp-images/upp:latest` | Container image (unpacked directory, local `.sif` or `docker://` URI) |
 | `UPP_BINDS` | `/home,/tmp` | Comma-separated paths bound into the container (the run and script directories are always bound in addition) |
+| `UPP_VENV` | *(empty)* | With `UPP_IMAGE=none` (HTCondor): virtualenv activated in the job before running UPP |
+| `UPP_CONDOR_APPEND` | *(empty)* | Extra HTCondor submit lines separated by `;`, passed as `condor_submit -append`; they override `condor_job.sub` (e.g. `'accounting_group = atlas; request_memory = 16 GB'`) |
 | `THROTTLE` | `30` | Seconds between `sbatch` calls (`0` disables; Slurm only) |
 | `DRY_RUN` | `0` | Set to `1` to print the submission commands instead of submitting |
 
 Make sure `UPP_BINDS` covers your input ntuples and output directory if they live outside `/home`
 (e.g. on a scratch filesystem), and export `UPP_IMAGE`/`UPP_BINDS` in your shell so they are also
 picked up by the batch jobs.
+
+!!!info "Running without the container (HTCondor)"
+
+    On pools whose workers see the same filesystem as the login node, the jobs can use a local
+    UPP installation instead of the image: set `UPP_IMAGE=none` and point `UPP_VENV` to the
+    virtualenv (activate it on the login node too, so `list_components` runs locally). Site
+    requirements such as an accounting group or a wall-time class go into `UPP_CONDOR_APPEND`.
 
 !!!warning "Keep the throttle enabled"
 

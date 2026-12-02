@@ -1,0 +1,13 @@
+# MOTH k-fold split, fold 0 of 4, on the per-event hash written by dump-pairs
+# (eventFoldHash = mt19937(eventNumber ^ 42), identical for every pair and jet of an event).
+# test: fold 0 (25%); train/val: folds 1-3, val = eventNumber % 10 == 9 (10% of them).
+# Same cuts for the pair tagger and the per-jet b-tagger, so their test sets are the same events.
+# Other folds: change the 0 in the three eventFoldHash cuts.
+train:
+  - [eventFoldHash, "%4!=", 0]
+  - [eventNumber, "%10<=", 8]
+val:
+  - [eventFoldHash, "%4!=", 0]
+  - [eventNumber, "%10==", 9]
+test:
+  - [eventFoldHash, "%4==", 0]

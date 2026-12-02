@@ -1,0 +1,117 @@
+# Variables of the MOTH pair files (dump-pairs output + pairFlavour).
+# Constituent groups hold jet 0's slots then jet 1's; jet_slot (0/1) says which.
+pairs:
+  inputs:
+    - pair_pt
+    - pair_mass
+    - pair_deltaR
+    - pair_deltaEta
+    - pair_deltaPhi
+    - pt_btagJes_0
+    - eta_btagJes_0
+    - pt_btagJes_1
+    - eta_btagJes_1
+  labels:
+    - pairLabel
+    - pairFlavour
+    - pairResonancePdgId
+    - pairResonanceMass
+    - pairResonancePt
+    - HadronConeExclTruthLabelID_0
+    - HadronConeExclTruthLabelID_1
+    - resonanceBBIndex_0
+    - resonanceBBIndex_1
+    - isTruthB_0
+    - isTruthB_1
+    - jetPtRank_0
+    - jetPtRank_1
+    - nJets
+    - pt_0
+    - eta_0
+    - mass_0
+    - pt_1
+    - eta_1
+    - mass_1
+    - GN2v01_pb_0
+    - GN2v01_pc_0
+    - GN2v01_pu_0
+    - GN2v01_pb_1
+    - GN2v01_pc_1
+    - GN2v01_pu_1
+    - GN3EPCLV01_pb_0
+    - GN3EPCLV01_pc_0
+    - GN3EPCLV01_pu_0
+    - GN3EPCLV01_pb_1
+    - GN3EPCLV01_pc_1
+    - GN3EPCLV01_pu_1
+    - eventNumber
+    - eventFoldHash
+    - mcChannelNumber
+    - mcEventWeight
+    - crossSection
+    - genFiltEff
+    - kFactor
+
+pair_tracks:
+  inputs:
+    - jet_slot
+    - d0
+    - z0SinTheta
+    - dphi
+    - deta
+    - qOverP
+    - lifetimeSignedD0Significance
+    - lifetimeSignedZ0SinThetaSignificance
+    - phiUncertainty
+    - thetaUncertainty
+    - qOverPUncertainty
+    - numberOfPixelHits
+    - numberOfSCTHits
+    - numberOfInnermostPixelLayerHits
+    - numberOfNextToInnermostPixelLayerHits
+    - numberOfInnermostPixelLayerSharedHits
+    - numberOfInnermostPixelLayerSplitHits
+    - numberOfPixelSharedHits
+    - numberOfPixelSplitHits
+    - numberOfSCTSharedHits
+    - leptonID
+  labels:
+    - ftagTruthOriginLabel
+    - ftagTruthTypeLabel
+    - ftagTruthVertexIndex
+
+pair_charged:
+  inputs:
+    - jet_slot
+    - flow_pt
+    - flow_energy
+    - flow_deta
+    - flow_dphi
+    - flow_dr
+    - ptfrac
+    - d0
+    - z0SinTheta
+    - qOverP
+    - lifetimeSignedD0Significance
+    - lifetimeSignedZ0SinThetaSignificance
+    - phiUncertainty
+    - thetaUncertainty
+    - qOverPUncertainty
+    - numberOfPixelHits
+    - numberOfSCTHits
+    - numberOfInnermostPixelLayerHits
+    - numberOfNextToInnermostPixelLayerHits
+    - leptonID
+  labels:
+    - ftagTruthOriginLabel
+    - ftagTruthTypeLabel
+    - ftagTruthVertexIndex
+
+pair_neutral:
+  inputs:
+    - jet_slot
+    - flow_pt
+    - flow_energy
+    - flow_deta
+    - flow_dphi
+    - flow_dr

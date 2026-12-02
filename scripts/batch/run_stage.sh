@@ -9,6 +9,8 @@ Usage:
     # full chain (prep+resample+merge+norm+plot) with split=all
 
   run_stage.sh <config> normalise|normalize
+  run_stage.sh <config> estimate
+    # estimate_object_counts (for num_global_objects: auto)
   run_stage.sh <config> merge <split>
   run_stage.sh <config> plotting <split>
   run_stage.sh <config> prepare <component> <split>
@@ -58,6 +60,11 @@ case "${MODE}" in
     normalise|normalize)
         echo "Normalisation selected. Processing..."
         run_preprocess --norm
+        ;;
+
+    estimate)
+        echo "Estimating the available object counts. Processing..."
+        estimate_object_counts --config "${CONFIG}"
         ;;
 
     merge)

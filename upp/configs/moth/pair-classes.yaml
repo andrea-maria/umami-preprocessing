@@ -1,0 +1,47 @@
+# Pair classes for MOTH (global object: pairs), used via `global.class_config`.
+# pairFlavour = 10*max + min of the two jets' HadronConeExclTruthLabelID (b 5, c 4, light 0),
+# -1 if a jet has another label (tau): such pairs match no class and are dropped.
+# resbb: both jets from the same resonance (pairLabel 3); taken from the HH->4b sample only.
+# class_label in the output follows the order of this list.
+- name: resbb
+  label: Resonance $\to b\bar{b}$
+  cuts: ["pairLabel == 3", "pairFlavour >= 0"]
+  colour: tab:red
+  category: moth
+  _px: presbb
+- name: bb
+  label: $bb$
+  cuts: ["pairFlavour == 55"]
+  colour: tab:blue
+  category: moth
+  _px: pbb
+- name: bc
+  label: $bc$
+  cuts: ["pairFlavour == 54"]
+  colour: tab:cyan
+  category: moth
+  _px: pbc
+- name: bl
+  label: $bl$
+  cuts: ["pairFlavour == 50"]
+  colour: tab:purple
+  category: moth
+  _px: pbl
+- name: cc
+  label: $cc$
+  cuts: ["pairFlavour == 44"]
+  colour: tab:orange
+  category: moth
+  _px: pcc
+- name: cl
+  label: $cl$
+  cuts: ["pairFlavour == 40"]
+  colour: tab:olive
+  category: moth
+  _px: pcl
+- name: ll
+  label: $ll$
+  cuts: ["pairFlavour == 0"]
+  colour: tab:green
+  category: moth
+  _px: pll

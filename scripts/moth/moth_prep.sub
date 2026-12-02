@@ -1,0 +1,19 @@
+# One job per line of <base_dir>/prep.args; submitted by `moth_prep.sh submit`, which sets
+# script=<this dir>/moth_prep.sh and logdir=<base_dir>/logs/prep.
+# NIKHEF Stoomboot: accounting_group is required, JobCategory sets the wall time
+# (short = 4 h). The repo .venv (uv-managed CPython on /project) runs on the Debian
+# workers as is, so no Singularity image is needed.
+universe         = vanilla
+executable       = $(script)
+arguments        = job $(args)
+output           = $(logdir)/$(Cluster).$(Process).out
+error            = $(logdir)/$(Cluster).$(Process).err
+log              = $(logdir)/$(Cluster).log
+stream_output    = True
+stream_error     = True
+accounting_group = atlas
+request_cpus     = 1
+request_memory   = 6 GB
++JobCategory     = "short"
+JobBatchName     = "moth-prep"
+should_transfer_files = NO
