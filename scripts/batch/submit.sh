@@ -57,6 +57,9 @@ build_job_name() {
     normalise|normalize) slugify "${prefix}-normalise" ;;
     estimate)        slugify "${prefix}-estimate" ;;
     plotting)        slugify "${prefix}-plotting-${1:-split}" ;;
+    split_components) slugify "${prefix}-split-${1:-container}" ;;
+    reweight)        slugify "${prefix}-reweight" ;;
+    rw_merge)        slugify "${prefix}-rwm-${1:-split}" ;;
     sequential|*)    slugify "${prefix}-seq" ;;
   esac
 }
@@ -79,6 +82,15 @@ detect_scheduler() {
       exit 2
       ;;
   esac
+}
+
+list_containers() {
+  # Input containers of the config, one per line (for split_components)
+  if command -v list_components >/dev/null 2>&1; then
+    list_components --config "${CONFIG}" --containers
+  else
+    apptainer exec "${IMAGE}" list_components --config "${CONFIG}" --containers
+  fi
 }
 
 enumerate() {
@@ -193,6 +205,7 @@ interactive_mode() {
   echo
   echo "Available modes:"
   echo "  sequential estimate prepare fine_resampling resampling merge normalise plotting"
+  echo "  split_components reweight rw_merge (reweighting)"
   echo
 
   MODE="$(prompt_with_default "Select mode" "prepare")"
@@ -313,6 +326,9 @@ Modes:
   normalise|normalize    # one job
   estimate               # one job: estimate_object_counts (num_global_objects: auto)
   plotting               # one job per split
+  split_components       # reweighting: one job per input container
+  reweight               # reweighting: one job (metadata + weights)
+  rw_merge               # reweighting: one job per split (then normalise)
 
 Options:
   --config <yaml>        # preprocessing config (required)
@@ -512,6 +528,32 @@ main() {
     normalise|normalize)
       echo "Start submission for normalise..."
       submit "normalise"
+      ;;
+
+    split_components)
+      echo "Start submission for splitting the containers into components..."
+      local container
+      local -a containers=()
+      mapfile -t containers < <(list_containers)
+      if [[ ${#containers[@]} -eq 0 ]]; then
+        echo "ERROR: no containers found in ${CONFIG}" >&2
+        exit 2
+      fi
+      for container in "${containers[@]}"; do
+        submit "split_components" "$container"
+      done
+      ;;
+
+    reweight)
+      echo "Start submission for the reweighting..."
+      submit "reweight"
+      ;;
+
+    rw_merge)
+      echo "Start submission for the reweighting merge..."
+      for split in "${SPLITS[@]}"; do
+        submit "rw_merge" "$split"
+      done
       ;;
 
     plotting)

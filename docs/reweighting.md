@@ -36,6 +36,17 @@ which will split the components. If `--container` is defined, then only that con
 Similarly, if `--files` is defined then only the specified files in the specified container will be split.
 Once the splitting is complete, a meta-data file is automatically created which points towards each file needed for the next stages of reweighting
 
+The component files store every float variable whose name does not contain `pt`, `energy` or `mass`
+as float16: values above 65504 (e.g. cross-sections or energies in MeV) become `inf`, and small
+values (e.g. MC event weights, track parameter uncertainties) lose precision, also in the merged
+output. To keep variables at their input precision, list them in the `global` section, or keep all
+of them with `all`:
+
+```yaml
+global:
+  split_components_full_precision_vars: all  # or e.g. [crossSection, mcEventWeight]
+```
+
 #### Split on the grid
 The splitting stage can be quite time consuming, and is often limited by system IO. To speed the processing up, a grid-submission script is provided.
 First, you must setup a virtual environment to be packaged up and sent to the grid. This can be done by
@@ -137,3 +148,16 @@ This can either work in series to create 1 single large file, or we can produce 
 This will then launch `merge_num_proc` processes, with approximately `num_global_objects_per_output_file` per file*.
 
 * Due to the nature of the H5Reader, the actual number of objects per file will be slightly smaller than what is requested, on the order of 0.1%.
+
+## Validation plots
+
+```
+python -m upp.utils.plot_reweighting --config {config} --split val
+```
+
+plots, for every `reweights` entry and each of its variables, the unit-area shape of each class
+without and with the weight, with the ratio to the target class (to the mean of the classes if the
+target is not a single class), into `<out_dir>/reweight_plots`. It also logs the number of objects,
+the sum of weights and the fraction of zero weights per class, and the largest deviation of the
+weighted ratio from 1 in bins with at least `--min-entries` objects. Objects in bins where any class
+is empty get weight 0: a large zero-weight fraction calls for coarser bins.

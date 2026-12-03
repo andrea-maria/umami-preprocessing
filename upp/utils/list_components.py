@@ -46,6 +46,11 @@ def parse_args(args: Any) -> argparse.Namespace:
         help="Only print the unique region names",
     )
     parser.add_argument(
+        "--containers",
+        action="store_true",
+        help="Only print the input containers (sample patterns) used by --split-components",
+    )
+    parser.add_argument(
         "--log-level",
         default=None,
         type=str.upper,
@@ -66,6 +71,11 @@ def main(args: Any | None = None) -> None:
     """
     args = parse_args(args)
     setup_logger(args.log_level)
+
+    if args.containers:
+        for container in PreprocessingConfig.get_input_files_with_split_components(args.config):
+            print(container)
+        return
 
     config = PreprocessingConfig.from_file(
         config_path=args.config,

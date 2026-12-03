@@ -1,0 +1,71 @@
+# Per-jet b-tagger for the MOTH benchmark, preliminary: b-jets (ttbar + QCD) vs the other QCD
+# jets, fold 0 (same events per fold as pairs-rw.yaml), REWEIGHTED (no resampling).
+# Inputs: moth2 pair files split into jets by `pairing.py split` (each jet once, events with
+# >= 2 jets, at most the 6 leading jets), one directory per container under
+# <base_dir>/ntuples/jets/; in reweighting mode the sample patterns must be these directory names.
+# Classes (class_label = order of first appearance below): 0 bjets (ttbar and QCD JZ1-4),
+# 1 cjets, 2 ujets (QCD JZ1-4); taus dropped (no class).
+# Weights (column weight_jets_pt_btagJes_mass_target_0_class_label): c- and light jets are each
+# reweighted in (pT, mass) to the b-jet shape and normalisation. Binary target for the training:
+# class_label == 0 (or isTruthB).
+variables: !include jets-variables.yaml
+global_cuts: !include split-fold0.yaml
+
+ttbar: &ttbar
+  name: ttbar
+  pattern:
+    - user.amaria.moth2.601589.e8549_s4159_r15530_p7349.tdd.MOTH.25_2_118.aa094f4_output.h5
+qcd: &qcd
+  name: qcd
+  equal_global_objects: False
+  pattern:
+    - user.amaria.moth2.801166.e8514_s4159_r15224_p7235.tdd.MOTH.25_2_118.aa094f4_output.h5
+    - user.amaria.moth2.801167.e8514_s4159_r15224_p7235.tdd.MOTH.25_2_118.aa094f4_output.h5
+    - user.amaria.moth2.801168.e8514_s4159_r15224_p7235.tdd.MOTH.25_2_118.aa094f4_output.h5
+    - user.amaria.moth2.801169.e8514_s4159_r15224_p7235.tdd.MOTH.25_2_118.aa094f4_output.h5
+
+inclusive: &inclusive
+  name: inclusive
+  cuts: []
+
+components:
+  - region:
+      <<: *inclusive
+    sample:
+      <<: *ttbar
+    classes: [bjets]
+    num_global_objects: -1
+
+  - region:
+      <<: *inclusive
+    sample:
+      <<: *qcd
+    classes: [bjets, cjets, ujets]
+    num_global_objects: -1
+
+reweighting:
+  # objects per class used for the histograms (all of them if fewer)
+  num_global_objects_estimate: 20_000_000
+  merge_num_proc: 4
+  reweights:
+    - group: jets
+      reweight_vars: [pt_btagJes, mass]
+      bins:
+        pt_btagJes: [[20_000, 250_000, 23], [250_000, 1_000_000, 15], [1_000_000, 3_000_000, 4]]
+        mass: [[0, 60_000, 12], [60_000, 300_000, 6]]
+      class_var: class_label
+      class_target: 0
+
+global:
+  global_name: jets
+  # keep the input dtypes: float16 would turn crossSection (float64, ~1e8 pb for JZ) into inf
+  # and truncate float32 fields such as qOverPUncertainty (~1e-6)
+  split_components_full_precision_vars: all
+  batch_size: 1_000_000
+  num_global_objects_estimate: 2_000_000
+  num_global_objects_per_output_file: 5_000_000
+  # own base_dir: split-components/<container> must not be shared with pairs-rw.yaml, whose
+  # QCD containers have the same names
+  base_dir: /data/atlas/users/amaria/upp/moth/jets-rw-fold0
+  ntuple_dir: /data/atlas/users/amaria/upp/moth/ntuples/jets
+  out_dir: output

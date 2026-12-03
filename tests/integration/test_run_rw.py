@@ -7,9 +7,11 @@ from pathlib import Path
 
 import h5py
 import numpy as np
+import pytest
 from ftag.mock import JET_VARS, get_mock_file
 
 from upp.main import main
+from upp.utils.plot_reweighting import main as plot_reweighting
 
 JET_VARS += [("eventNumber", "i4")]
 
@@ -127,6 +129,54 @@ class TestRunRW:
         self._run_split()
         self._calculate_weights()
         self._rw_merge()
+        self._plot_reweighting()
+
+    def _plot_reweighting(self):
+        out_dir = Path("tmp/upp-tests/integration/temp_workspace/test_out/reweight_plots")
+        plot_reweighting(
+            ["--config", str(Path(this_dir / "fixtures/test_config_rw.yaml")), "--split", "val"]
+        )
+        expected = [
+            f"weight_jets_pt_eta_target_{target}_class_label__{var}_{kind}.png"
+            for target in ["mean", "min", "max", "uniform", "0"]
+            for var in ["pt", "eta"]
+            for kind in ["unweighted", "weighted"]
+        ]
+        expected += [
+            f"weight_tracks_deta_target_mean_leptonID__deta_{kind}.png"
+            for kind in ["unweighted", "weighted"]
+        ]
+        for name in expected:
+            assert (out_dir / name).exists(), f"{name} not in {sorted(os.listdir(out_dir))}"
+
+    @pytest.mark.parametrize(
+        ("fp_vars", "dphi_dtype"), [("[eta, deta]", np.float16), ("all", np.float32)]
+    )
+    def test_split_components_full_precision_vars(self, fp_vars, dphi_dtype):
+        """Variables in split_components_full_precision_vars keep their input dtype.
+
+        Other floats are stored as float16 in the component files, except those whose
+        name contains pt, energy or mass; "all" keeps every input dtype.
+        """
+        workspace = Path("tmp/upp-tests/integration/temp_workspace")
+        text = (this_dir / "fixtures/test_config_rw.yaml").read_text()
+        assert text.count("\nglobal:\n") == 1
+        text = text.replace(
+            "\nglobal:\n", f"\nglobal:\n  split_components_full_precision_vars: {fp_vars}\n"
+        )
+        config = workspace / "test_config_rw_fp_vars.yaml"
+        config.write_text(text)
+
+        main(["--config", str(config), "--split", "train", "--split-components", *self.no])
+
+        outfile = workspace / "split-components" / "data1.h5" / "output_train_lowpt_ttbar_bjets.h5"
+        with h5py.File(outfile, "r") as f:
+            jets = f["jets"].dtype
+            tracks = f["tracks"].dtype
+        assert jets["eta"] == np.float32
+        assert jets["pt"] == np.float32
+        assert tracks["deta"] == np.float32
+        assert tracks["dphi"] == dphi_dtype
 
     def _rename_mock_group(self, fname, old="jets", new="objects"):
         """Rename the main object group in a mock file (jets -> objects)."""

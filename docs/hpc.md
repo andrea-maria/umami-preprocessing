@@ -169,6 +169,17 @@ The available modes and the jobs they submit:
 | `merge` | one per split | `--merge --split <s>` |
 | `normalise` | 1 | `--norm` |
 | `plotting` | one per split | `--plot --split <s>` |
+| `split_components` | one per input container | `--split-components --grid --container <c>`, run in `<base_dir>/split-components/<c>` |
+| `reweight` | 1 | builds `split-components/organised-components.yaml`, then `--rw` |
+| `rw_merge` | one per split | `--rwm --split <s>` |
+
+The last three modes run a [reweighting](reweighting.md) config instead of the resampling stages:
+`split_components`, then `reweight`, then `rw_merge`, then `normalise`. They pass `--no-prep
+--no-resample --no-merge --no-norm --no-plot`, since without any stage flag `preprocess` would also
+switch on every resampling stage. A `split_components` or `rw_merge` job first deletes the outputs
+an earlier attempt left in its directory, because the splitting skips containers whose outputs
+exist, even truncated ones. `run_stage.sh <config> rw_plots <split>` writes validation plots of the
+weights (`python -m upp.utils.plot_reweighting`, see [reweighting](reweighting.md#validation-plots)).
 
 !!!warning "Stage ordering and parallel h5py access"
 

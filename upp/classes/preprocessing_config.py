@@ -202,6 +202,12 @@ class PreprocessingConfig:
     vds_dir : Path | None, optional
         Directory name for creation of virtual datasets. By default None
         If none is given, virtual datasets is created next to input ntuples
+    split_components_full_precision_vars : list[str] | str | None, optional
+        Extra variables kept at their input precision in the component files written by
+        `--split-components` (reweighting), or "all" to keep every variable at its input
+        precision. Otherwise these files store every float variable whose name does not
+        contain pt, energy or mass as float16, so values above 65504 (e.g. cross-sections)
+        become inf and small ones (e.g. MC event weights) lose precision. By default None
     """
 
     config_path: Path
@@ -227,8 +233,15 @@ class PreprocessingConfig:
     skip_config_copy: bool = False
     skip_auto_counts: bool = False
     vds_dir: Path | None = None
+    split_components_full_precision_vars: list[str] | str | None = None
 
     def __post_init__(self):
+        fp_vars = self.split_components_full_precision_vars
+        if isinstance(fp_vars, str) and fp_vars != "all":
+            raise ValueError(
+                "split_components_full_precision_vars must be a list of variables or 'all', "
+                f"not '{fp_vars}'"
+            )
         # postprocess paths
         if self.num_global_objects_estimate_available is None:
             self.num_global_objects_estimate_available = max(
@@ -547,7 +560,7 @@ class PreprocessingConfig:
 
         for split in ["train", "val", "test"]:
             split_config = PreprocessingConfig.from_file(
-                config_path, split, skip_checks=True, skip_auto_counts=True
+                config_path, split, skip_checks=True, skip_auto_counts=True, skip_config_copy=True
             )
 
             for component in split_config.components.components:

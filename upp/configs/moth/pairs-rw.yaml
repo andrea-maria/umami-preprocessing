@@ -1,0 +1,72 @@
+# MOTH pair tagger, preliminary: resonance->bb signal vs QCD, fold 0, REWEIGHTED (no resampling).
+# Inputs: moth2 pair files after `pairing.py flavour` (adds pairFlavour), one directory per
+# container under <base_dir>/ntuples/pairs/; in reweighting mode the sample patterns must be
+# these directory names (each is split by its own `split_components` job).
+# Selection: 110 <= m_jj <= 130 GeV in every split (split-fold0-mjj.yaml), taus dropped
+# (pairFlavour -1 matches no class).
+# Classes (class_label = order of first appearance below): 0 resbb = H->bb pairs of HH->4b
+# 603404 (pairLabel 3); 1-6 QCD JZ1-4 pairs by truth flavour bb, bc, bl, cc, cl, ll.
+# Weights (column weight_pairs_pair_pt_target_0_class_label): every class is reweighted in pair
+# pT to the signal shape and normalisation, so each background flavour class carries the same
+# total weight as the signal. Binary target for the training: class_label == 0 (or
+# pairLabel 3 vs 0); the background then has 6x the signal weight in total.
+variables: !include pairs-variables.yaml
+global_cuts: !include split-fold0-mjj.yaml
+
+hh4b: &hh4b
+  name: hh4b
+  pattern:
+    - user.amaria.moth2.603404.e8564_s4159_r15224_p7299.tdd.MOTH.25_2_118.aa094f4_output.h5
+qcd: &qcd
+  name: qcd
+  equal_global_objects: False
+  pattern:
+    - user.amaria.moth2.801166.e8514_s4159_r15224_p7235.tdd.MOTH.25_2_118.aa094f4_output.h5
+    - user.amaria.moth2.801167.e8514_s4159_r15224_p7235.tdd.MOTH.25_2_118.aa094f4_output.h5
+    - user.amaria.moth2.801168.e8514_s4159_r15224_p7235.tdd.MOTH.25_2_118.aa094f4_output.h5
+    - user.amaria.moth2.801169.e8514_s4159_r15224_p7235.tdd.MOTH.25_2_118.aa094f4_output.h5
+
+mjj: &mjj
+  name: mjj
+  cuts: []
+
+components:
+  - region:
+      <<: *mjj
+    sample:
+      <<: *hh4b
+    classes: [resbb]
+    num_global_objects: -1
+
+  - region:
+      <<: *mjj
+    sample:
+      <<: *qcd
+    classes: [bb, bc, bl, cc, cl, ll]
+    num_global_objects: -1
+
+reweighting:
+  # objects per class used for the histograms (all of them if fewer)
+  num_global_objects_estimate: 20_000_000
+  merge_num_proc: 1
+  reweights:
+    - group: pairs
+      reweight_vars: [pair_pt]
+      bins:
+        pair_pt: [[0, 200_000, 10], [200_000, 600_000, 8], [600_000, 1_500_000, 3]]
+      class_var: class_label
+      class_target: 0
+
+global:
+  global_name: pairs
+  # keep the input dtypes: float16 would turn crossSection (float64, ~1e8 pb for JZ) into inf
+  # and truncate float32 fields such as qOverPUncertainty (~1e-6)
+  split_components_full_precision_vars: all
+  batch_size: 1_000_000
+  num_global_objects_estimate: 1_000_000
+  # own base_dir: split-components/<container> must not be shared with jets-rw.yaml, whose
+  # QCD containers have the same names
+  base_dir: /data/atlas/users/amaria/upp/moth/pairs-rw-fold0
+  ntuple_dir: /data/atlas/users/amaria/upp/moth/ntuples/pairs
+  class_config: /data/atlas/users/amaria/upp/moth/pair-classes.yaml
+  out_dir: output

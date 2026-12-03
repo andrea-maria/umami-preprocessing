@@ -16,6 +16,18 @@ Usage:
   run_stage.sh <config> prepare <component> <split>
   run_stage.sh <config> resampling <region> <split>
   run_stage.sh <config> fine_resampling <region> <component> <split>
+
+  Reweighting chain (instead of prepare/resampling/merge):
+  run_stage.sh <config> split_components <container>
+    # --split-components --grid for one container, run in
+    # <base_dir>/split-components/<container>; partial outputs of an earlier
+    # attempt there are deleted first (UPP skips files that exist)
+  run_stage.sh <config> reweight
+    # builds split-components/organised-components.yaml once, then --rw
+  run_stage.sh <config> rw_merge <split>
+    # --rwm for one split; then normalise as usual
+  run_stage.sh <config> rw_plots <split>
+    # validation plots of the weights: <out_dir>/reweight_plots
 EOF
 }
 
@@ -24,11 +36,23 @@ if [ "$#" -eq 0 ] || [ "$1" = "-h" ] || [ "$1" = "--help" ]; then
     exit 2
 fi
 
-CONFIG="$1"
+CONFIG="$(realpath "$1")"
 shift
+
+# --split-components/--rw/--rwm do not count as stages: without these flags UPP would also
+# switch on every resampling stage
+NO_RESAMPLING_STAGES=(--no-prep --no-resample --no-merge --no-norm --no-plot)
 
 run_preprocess() {
     preprocess --config "${CONFIG}" "$@"
+}
+
+config_attr() {
+    # Usage: config_attr <attribute> (resolved path of base_dir, out_dir, ...)
+    python -c "import sys; from pathlib import Path
+from upp.classes.preprocessing_config import PreprocessingConfig as C
+print(getattr(C.from_file(Path(sys.argv[1]), 'train', skip_checks=True, skip_config_copy=True,
+                          skip_auto_counts=True), sys.argv[2]))" "${CONFIG}" "$1"
 }
 
 need_args() {
@@ -95,6 +119,41 @@ case "${MODE}" in
         need_args 3 "fine_resampling" "$@"
         echo "Start resampling for $2 ($3). Processing..."
         run_preprocess --resample --region "$1" --component "$2" --split "$3"
+        ;;
+
+    split_components)
+        need_args 1 "split_components" "$@"
+        out_dir="$(config_attr base_dir)/split-components/$1"
+        echo "Splitting container $1 into ${out_dir}. Processing..."
+        mkdir -p "${out_dir}"
+        find "${out_dir}" -maxdepth 1 -name 'output_*' -type f -delete
+        cd "${out_dir}"
+        run_preprocess --split-components --grid --container "$1" "${NO_RESAMPLING_STAGES[@]}"
+        ;;
+
+    reweight)
+        echo "Collecting the split components and computing the weights. Processing..."
+        python -c "import sys; from pathlib import Path
+from upp.stages.split_containers import SplitContainers
+SplitContainers(Path(sys.argv[1])).create_meta_data()" "${CONFIG}"
+        run_preprocess --rw "${NO_RESAMPLING_STAGES[@]}"
+        ;;
+
+    rw_merge)
+        need_args 1 "rw_merge" "$@"
+        echo "Merging the reweighted components for $1. Processing..."
+        # the split's VDS collects every file in <out_dir>/<split>: drop those of an earlier attempt
+        merge_dir="$(config_attr out_dir)/$1"
+        if [ -d "${merge_dir}" ]; then
+            find "${merge_dir}" -maxdepth 1 -name "pp_output_$1-full_*" -type f -delete
+        fi
+        run_preprocess --rwm --split "$1" "${NO_RESAMPLING_STAGES[@]}"
+        ;;
+
+    rw_plots)
+        need_args 1 "rw_plots" "$@"
+        echo "Plotting the reweighting closure for $1. Processing..."
+        python -m upp.utils.plot_reweighting --config "${CONFIG}" --split "$1"
         ;;
 
     *)

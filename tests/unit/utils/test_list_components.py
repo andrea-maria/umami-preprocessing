@@ -19,3 +19,11 @@ def test_list_components(capsys):
 def test_list_components_regions(capsys):
     main(["--config", str(CONFIG), "--regions"])
     assert capsys.readouterr().out.splitlines() == ["lowpt", "highpt"]
+
+
+def test_list_components_containers(capsys):
+    main(["--config", str(CONFIG), "--containers"])
+    containers = capsys.readouterr().out.splitlines()
+    assert containers
+    assert len(containers) == len(set(containers))
+    assert all(not line.startswith(("[", " ")) for line in containers)

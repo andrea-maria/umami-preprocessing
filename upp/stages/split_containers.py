@@ -163,7 +163,11 @@ class SplitContainers:
         print(f"Running {num_batches} batches of size {batch_size}", flush=True)
         print(f"Output directory: {output_dir}", flush=True)
 
-        fp_vars = get_all_fp_vars(input_file)
+        extra_fp_vars = self.config.split_components_full_precision_vars or []
+        if extra_fp_vars == "all":
+            fp_vars = get_all_vars(input_file)
+        else:
+            fp_vars = get_all_fp_vars(input_file) + list(extra_fp_vars)
         for split, component_cuts in cuts_by_component.items():
             sample_components.append(split)
             output_file = output_dir / f"{output_name}_{split}.h5"

@@ -11,12 +11,16 @@ fi
 IMAGE="${UPP_IMAGE:-${DEFAULT_IMAGE}}"
 BINDS="${UPP_BINDS:-/home,/tmp}"
 
-# UPP_IMAGE=none: no container, run with a local installation (UPP_VENV, if set, is activated)
+# UPP_IMAGE=none: no container, run with a local installation (UPP_VENV, if set, is activated).
+# The upp package of the checkout these scripts belong to comes first on PYTHONPATH, so a job
+# runs the code of that checkout (e.g. a git worktree) whichever one the venv has installed.
 if [[ "${IMAGE}" == "none" ]]; then
     if [[ -n "${UPP_VENV:-}" ]]; then
         # shellcheck disable=SC1091
         source "${UPP_VENV}/bin/activate"
     fi
+    REPO_DIR="$(cd "${SCRIPT_DIR}/../.." && pwd)"
+    export PYTHONPATH="${REPO_DIR}${PYTHONPATH:+:${PYTHONPATH}}"
     exec "${SCRIPT_DIR}/run_stage.sh" "$@"
 fi
 
