@@ -1,0 +1,31 @@
+# Jet classes of the benchmark b-tagger (global object: jets), used via `global.class_config`.
+# jetResonant = jet matched to a resonance B hadron (resonanceBBIndex >= 0), written by
+# scripts/moth/initial_prep.py. With the MOTH signal = label-3 HH pairs and the background =
+# QCD pairs with b/c/light jets only, these four classes cover every jet of the MOTH pairs
+# (same definitions as scripts/moth/derive_jets.py, which computes weight_kin from them).
+# Training target: resb (label 1) against the rest (label 0): a QCD b-jet is background.
+# class_label in the output follows this order.
+- name: resb
+  label: Resonance $b$-jets
+  cuts: ["jetResonant == 1"]
+  colour: tab:red
+  category: moth
+  _px: presb
+- name: qcdb
+  label: QCD $b$-jets
+  cuts: ["HadronConeExclTruthLabelID == 5", "jetResonant == 0"]
+  colour: tab:blue
+  category: moth
+  _px: pqcdb
+- name: qcdc
+  label: QCD $c$-jets
+  cuts: ["HadronConeExclTruthLabelID == 4", "jetResonant == 0"]
+  colour: tab:orange
+  category: moth
+  _px: pqcdc
+- name: qcdl
+  label: QCD light-jets
+  cuts: ["HadronConeExclTruthLabelID == 0", "jetResonant == 0"]
+  colour: tab:green
+  category: moth
+  _px: pqcdl

@@ -1,0 +1,98 @@
+# Variables of the b-tagger jet files written by scripts/moth/derive_jets.py from the MOTH UPP
+# output (every jet of the MOTH pairs of a split, once).
+jets:
+  inputs:
+    - pt_btagJes
+    - eta_btagJes
+    - absEta_btagJes
+  labels:
+    - HadronConeExclTruthLabelID
+    - HadronConeExclExtendedTruthLabelID
+    - HadronConeExclTruthLabelPt
+    - HadronConeExclTruthLabelLxy
+    - HadronConeExclTruthLabelDR
+    - resonanceBBIndex
+    - jetResonant
+    - weight_kin
+    - pairCount
+    - phi
+    - isTruthB
+    - jetPtRank
+    - nJets
+    - pt
+    - eta
+    - mass
+    - GN2v01_pb
+    - GN2v01_pc
+    - GN2v01_pu
+    - GN3EPCLV01_pb
+    - GN3EPCLV01_pc
+    - GN3EPCLV01_pu
+    - eventNumber
+    - eventFoldHash
+    - mcChannelNumber
+    - mcEventWeight
+    - crossSection
+    - genFiltEff
+    - kFactor
+
+tracks:
+  inputs:
+    - d0
+    - z0SinTheta
+    - dphi
+    - deta
+    - qOverP
+    - lifetimeSignedD0Significance
+    - lifetimeSignedZ0SinThetaSignificance
+    - phiUncertainty
+    - thetaUncertainty
+    - qOverPUncertainty
+    - numberOfPixelHits
+    - numberOfSCTHits
+    - numberOfInnermostPixelLayerHits
+    - numberOfNextToInnermostPixelLayerHits
+    - numberOfInnermostPixelLayerSharedHits
+    - numberOfInnermostPixelLayerSplitHits
+    - numberOfPixelSharedHits
+    - numberOfPixelSplitHits
+    - numberOfSCTSharedHits
+    - leptonID
+  labels:
+    - ftagTruthOriginLabel
+    - ftagTruthTypeLabel
+    - ftagTruthVertexIndex
+
+charged:
+  inputs:
+    - flow_pt
+    - flow_energy
+    - flow_deta
+    - flow_dphi
+    - flow_dr
+    - ptfrac
+    - d0
+    - z0SinTheta
+    - qOverP
+    - lifetimeSignedD0Significance
+    - lifetimeSignedZ0SinThetaSignificance
+    - phiUncertainty
+    - thetaUncertainty
+    - qOverPUncertainty
+    - numberOfPixelHits
+    - numberOfSCTHits
+    - numberOfInnermostPixelLayerHits
+    - numberOfNextToInnermostPixelLayerHits
+    - leptonID
+  labels:
+    - ftagTruthOriginLabel
+    - ftagTruthTypeLabel
+    - ftagTruthVertexIndex
+
+neutral:
+  inputs:
+    - flow_pt
+    - flow_energy
+    - flow_deta
+    - flow_dphi
+    - flow_dr

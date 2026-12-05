@@ -1,0 +1,28 @@
+# Fold 0 split (as ../split-fold0.yaml) plus the common pair selection, for every split
+# (global_cuts also act on test, region cuts would not):
+#   80 <= m_jj <= 140 GeV, 40 <= pT_jj <= 450 GeV, no tau-labelled jet (pairFlavour >= 0).
+# scripts/moth/initial_prep.py applies the same selection when writing the pair files; it is
+# repeated here so that this file is the reference. Keep the two in step.
+train:
+  - [eventFoldHash, "%4!=", 0]
+  - [eventNumber, "%10<=", 8]
+  - [pair_mass, ">=", 80_000]
+  - [pair_mass, "<=", 140_000]
+  - [pair_pt, ">=", 40_000]
+  - [pair_pt, "<=", 450_000]
+  - [pairFlavour, ">=", 0]
+val:
+  - [eventFoldHash, "%4!=", 0]
+  - [eventNumber, "%10==", 9]
+  - [pair_mass, ">=", 80_000]
+  - [pair_mass, "<=", 140_000]
+  - [pair_pt, ">=", 40_000]
+  - [pair_pt, "<=", 450_000]
+  - [pairFlavour, ">=", 0]
+test:
+  - [eventFoldHash, "%4==", 0]
+  - [pair_mass, ">=", 80_000]
+  - [pair_mass, "<=", 140_000]
+  - [pair_pt, ">=", 40_000]
+  - [pair_pt, "<=", 450_000]
+  - [pairFlavour, ">=", 0]

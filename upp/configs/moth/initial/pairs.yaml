@@ -1,0 +1,89 @@
+# MOTH initial training, batch A: pair classifier, fold 0, IMPORTANCE SAMPLING (pdf method).
+# Plan: README.md, section "MOTH: preprocessing for the initial training".
+# Inputs: pair files written by scripts/moth/initial_prep.py (cut to the common selection,
+# with pair_absEta and pairFlavour) under <ntuple_dir>/pairs/<container>/.
+# Classes (pair-classes.yaml, copied to base_dir by initial_prep.sh args):
+#   0 resbb = H->bb pairs (pairLabel 3) of HH->4b 603404 (mc23d);
+#   1-6 bb, bc, bl, cc, cl, ll = QCD pairs by truth flavour, from inclusive JZ1-4 (moth2) and
+#   b-filtered 4jets15_2bjets JZ1-4 (moth3) together (one sample: the auto counts are solved
+#   per (region, class), so a class cannot be split over two components of one region).
+# Resampling: every background class is drawn with replacement so that its joint
+# (pair_pt, pair_mass, pair_absEta) distribution is the signal's; the signal is not resampled.
+# Counts: 1:1 for all 7 classes in train and val; test keeps everything (natural mix,
+# num_global_objects_test -1, test is never resampled) for the cross-section-weighted benchmark.
+# Training target: class_label == 0 against the rest.
+variables: !include pairs-variables.yaml
+global_cuts: !include cuts-pairs-fold0.yaml
+
+hh4b: &hh4b
+  name: hh4b
+  pattern: pairs/user.amaria.moth2.603404.*/*.h5
+qcd: &qcd
+  name: qcd
+  # read the containers in proportion to what they have, not equally
+  equal_global_objects: False
+  pattern:
+    - pairs/user.amaria.moth2.801166.*/*.h5
+    - pairs/user.amaria.moth2.801167.*/*.h5
+    - pairs/user.amaria.moth2.801168.*/*.h5
+    - pairs/user.amaria.moth2.801169.*/*.h5
+    - pairs/mc23_13p6TeV.802067.*/*.h5
+    - pairs/mc23_13p6TeV.800285.*/*.h5
+    - pairs/mc23_13p6TeV.800286.*/*.h5
+    - pairs/mc23_13p6TeV.800287.*/*.h5
+
+selection: &selection
+  name: selection
+  cuts: []
+
+components:
+  - region:
+      <<: *selection
+    sample:
+      <<: *hh4b
+    classes: [resbb]
+    num_global_objects: auto
+    num_global_objects_test: -1
+
+  - region:
+      <<: *selection
+    sample:
+      <<: *qcd
+    classes: [bb, bc, bl, cc, cl, ll]
+    num_global_objects: auto
+    num_global_objects_test: -1
+
+auto_counts:
+  class_ratios:
+    resbb: 1
+    bb: 1
+    bc: 1
+    bl: 1
+    cc: 1
+    cl: 1
+    ll: 1
+
+resampling:
+  target: resbb
+  method: pdf
+  sampling_fraction: auto
+  # every value must fall inside the bins (an out-of-range object would index past the
+  # histogram): pair_pt and pair_mass are bounded by the cuts, pair_absEta by the last bin
+  variables:
+    pair_pt:
+      bins: [[40_000, 200_000, 16], [200_000, 450_000, 10]]
+    pair_mass:
+      bins: [[80_000, 140_000, 12]]
+    pair_absEta:
+      bins: [[0, 3, 3], [3, 20, 1]]
+
+global:
+  global_name: pairs
+  class_config: pair-classes.yaml
+  batch_size: 200_000
+  # objects per component used for the resampling histograms
+  num_global_objects_estimate: 2_000_000
+  base_dir: /data/atlas/users/amaria/upp/moth-initial
+  ntuple_dir: /dcache/atlas/amaria/upp/moth-initial/ntuples
+  components_dir: pairs-fold0/components
+  out_dir: pairs-fold0/output
