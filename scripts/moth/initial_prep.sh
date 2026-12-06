@@ -10,8 +10,8 @@
 # Each line of prep.args is "<input> <output>", with output
 # <out_base>/ntuples/pairs/<container>/<input file name>. `args` lists only inputs whose
 # output is not there yet, so rerunning it after a partial run gives the missing ones.
-# The condor submission is to be provided: it queues `initial_prep.sh job` over the lines
-# of prep.args (at most a few jobs reading dCache at once).
+# On condor, scripts/moth/initial_dag.sh packs the lines of prep.args into groups and runs
+# them as DAG nodes (at most a few reading dCache at once).
 #
 # A job copies its input to local scratch (${_CONDOR_SCRATCH_DIR:-${TMPDIR:-/tmp}}), runs
 # there and copies the output to <out_base> (.part, size check, rename): dCache files cannot

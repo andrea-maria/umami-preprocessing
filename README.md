@@ -26,7 +26,7 @@ Status (2026-12-05):
   per JZ1-4 slice.
   - Every step ran: prep, UPP batch A, derive, UPP batch B, check.
   - The jet sets of the two taggers are equal in train, val and test.
-- The full production (1996 prep jobs) waits for the condor submission (§6).
+- Condor (§6): one DAG, `scripts/moth/initial_dag.sh`, with retries; not submitted yet (2026-12-07).
 
 ## 1. Inputs
 
@@ -153,20 +153,49 @@ scripts/moth/initial_prep.sh args /dcache/atlas/amaria/upp/moth-initial $B   # w
 scripts/moth/initial_run.sh pairs    # then: derive, jets, check (or: all)
 ```
 
-## 6. Condor submission (to be provided)
+## 6. Condor submission
 
-The condor part will be provided later and plugged in here. The commands it has to run:
+One DAG runs the whole production. `scripts/moth/initial_dag.sh` writes it, and every node runs
+`scripts/moth/initial_node.sh` in the el9 image:
 
-- **Step 1, one job per line of `prep.args`:** `scripts/moth/initial_prep.sh job <input> <output>`.
-  - The job copies its input from dCache to `$_CONDOR_SCRATCH_DIR`, runs there, and copies the
-    result back as `.part`, then renames it.
-  - Per b-filtered file: ~30 s and ~120 MB read. The HH file takes ~5 min (1.5 GB).
-  - At most a few jobs may read dCache at once (dcache-safe-io; e.g. DAGMan `MAXJOBS`).
-  - Rerunning `initial_prep.sh args` lists only the files whose output is missing.
-- **Steps 2-5, one node each:** `initial_run.sh pairs` -> `derive` -> `jets` -> `check`.
-  - `pairs` is the long one. It can later be split into UPP's per-component `--prep` jobs, as in
-    `scripts/moth/moth_upp_dag.sh`.
-- **Placeholders to fill:** submit files (queue, memory, `+UseOS`/image) and the DAG.
+```
+prep_000 ... prep_063  (1996 input files packed into ~5 GB groups, at most 4 at a time: dCache)
+  -> pairs (UPP batch A, long) -> derive (medium) -> jets (UPP batch B, medium) -> check (short)
+```
+
+```bash
+cd <this checkout>
+B=/data/atlas/users/amaria/upp/moth-initial
+scripts/moth/initial_prep.sh args /dcache/atlas/amaria/upp/moth-initial $B   # missing outputs only
+scripts/moth/initial_dag.sh $B             # writes $B/dag/initial/; add --submit to submit
+condor_submit_dag -batch-name moth-initial $B/dag/initial/initial.dag
+condor_q -dag -nobatch                     # progress; per-node logs in $B/dag/initial/logs/
+```
+
+DAGMan is the nanny:
+- every node has `RETRY 3`: a failed node runs up to 4 times in all;
+- a job held for 10 minutes is removed (`periodic_remove`). The node then fails and is retried, so
+  a hold does not stall the DAG. The hold reason stays in `logs/initial.log`;
+- every retry asks for more memory: base x (1 + retry), e.g. `pairs` 16, 32, 48, 64 GB;
+- a prep group skips the files whose output already exists, so a retry redoes only the
+  missing ones. An output appears only when it is complete (`.part`, then rename);
+- the UPP steps start over on a retry (their outputs are overwritten);
+- when a node has used its retries, DAGMan finishes what does not depend on it, then stops and
+  writes a rescue DAG. Fix the cause, then resume with the same `condor_submit_dag` command.
+  `initial_dag.sh` refuses to overwrite a directory that holds DAGMan files.
+
+Settings (environment of `initial_dag.sh`): `GROUP_GB` (5), `MAX_PREP` (4), `RETRIES` (3),
+`PREP_MEMORY` (8), `PAIRS_MEMORY` (16), `DERIVE_MEMORY` (8), `JETS_MEMORY` (16), `CHECK_MEMORY` (8),
+all in GB for the first attempt.
+
+Outputs:
+
+| step | where |
+|---|---|
+| prep | `/dcache/atlas/amaria/upp/moth-initial/ntuples/pairs/<container>/` |
+| MOTH (batch A) | `/data/atlas/users/amaria/upp/moth-initial/pairs-fold0/output/` (`pp_output_{train,val,test}*`, norm and class dicts, plots) |
+| derived jets | `/data/atlas/users/amaria/upp/moth-initial/jets-derived/` |
+| b-tagger (batch B) | `/data/atlas/users/amaria/upp/moth-initial/jets-fold0/output/` |
 
 ## 7. Statistics (estimates from the 2026-12-05 scan, after §2)
 

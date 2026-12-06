@@ -10,7 +10,7 @@
 #   check   per split: the jets of the MOTH output pairs == the b-tagger output jets
 #   all     the four in turn
 # Defaults: upp/configs/moth/initial/{pairs,jets}.yaml of this checkout. Each step needs the
-# previous one; the condor version (to be provided) runs them as DAG nodes.
+# previous one; on condor, initial_dag.sh runs them as DAG nodes.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
