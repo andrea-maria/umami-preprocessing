@@ -1,5 +1,5 @@
-# Variables of the b-tagger jet files written by scripts/moth/derive_jets.py from the MOTH UPP
-# output (every jet of the MOTH pairs of a split, once).
+# Variables of the b-tagger jet files written by scripts/moth/derive_jets.py (run by
+# initial_prep.sh) from the prepped pair files: every jet of the selected pairs, once.
 jets:
   inputs:
     - pt_btagJes
@@ -13,7 +13,6 @@ jets:
     - HadronConeExclTruthLabelDR
     - resonanceBBIndex
     - jetResonant
-    - weight_kin
     - pairCount
     - phi
     - isTruthB

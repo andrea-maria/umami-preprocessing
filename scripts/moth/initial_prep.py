@@ -9,8 +9,8 @@ hadron: resonanceBBIndex >= 0) and ``pairFlavour`` when
 the input does not have it yet (moth2).
 
 UPP applies the same cuts again in its ``global_cuts``; cutting here keeps the copies small
-(~20 % of the QCD pairs pass). The b-tagger jets are not written here: they are split from
-the MOTH UPP output by derive_jets.py, so that the two trainings use the same jets.
+(~20 % of the QCD pairs pass). The b-tagger jets of these pairs are split from the output by
+derive_jets.py (initial_prep.sh runs both).
 
 cutBookkeeper and the file attributes are copied; the attribute ``moth_initial_prep``
 records the source and the cuts. The output is written to a temporary name and renamed,

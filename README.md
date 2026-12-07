@@ -21,12 +21,16 @@ pair of small-R jets is a resonance -> bb pair) and of the **per-jet b-tagger th
 benchmarked against**. It builds on `worktree-moth-upp` (MOTH configs, `scripts/moth/`, `scripts/batch`
 without a container). This section is the plan and how to run it.
 
-Status (2026-12-05):
-- Implemented and tested end-to-end on a real subset: HH, inclusive JZ1, and one b-filtered file
-  per JZ1-4 slice.
-  - Every step ran: prep, UPP batch A, derive, UPP batch B, check.
-  - The jet sets of the two taggers are equal in train, val and test.
-- Condor (§6): one DAG, `scripts/moth/initial_dag.sh`, with retries; not submitted yet (2026-12-07).
+Status (2026-12-07):
+- Baseline (user decision 2026-12-07): the two taggers are **resampled independently** from the
+  same prepped events. The prep writes the pairs and their jets. MOTH importance-samples pairs and
+  the b-tagger importance-samples jets, each to its own signal. Their test sets are the same
+  jets (§4). This replaces the 2026-12-05 scheme, where the b-tagger took the jets of the pairs
+  MOTH had drawn, with kinematic weights: that tied the b-tagger's training jets to MOTH's pair
+  sampling and kept only ~3 % of the QCD jets.
+- Tested on a real subset (HH, inclusive JZ1, one b-filtered file per JZ1-4 slice): prep (pairs
+  and jets), both UPP chains, and the test check.
+- Condor (§6): one DAG, `scripts/moth/initial_dag.sh`, 147 nodes with retries. Not submitted yet.
 
 ## 1. Inputs
 
@@ -61,7 +65,7 @@ Applied as UPP `global_cuts`, so they act on every split including test:
 | folds | `eventFoldHash %4 == k` is test, the other 3 folds are train/val split by `eventNumber %10` (val is 9) | same events in the two batches; fold 0 first |
 
 A **per-jet** cut is not enough to make the b-tagger see the same population as MOTH. Its jets are
-therefore taken from the pairs that pass this selection (§4).
+therefore the jets of the pairs that pass this selection (§4).
 
 ## 3. Batch A: MOTH (pair classifier)
 
@@ -93,37 +97,31 @@ therefore taken from the pairs that pass this selection (§4).
 ## 4. Batch B: conventional b-tagger (benchmark)
 
 - Global object: `jets`.
-- **Same jets as MOTH (user requirement, 2026-12-05).**
-  - Every b-tagger jet is in at least one MOTH pair of the same split, and both jets of every MOTH
-    pair are b-tagger jets.
-  - So the b-tagger jets are not sampled on their own. `scripts/moth/derive_jets.py` splits them
-    from the MOTH UPP output of each split (and of each test sample).
-  - Each jet is written once, keyed by (`mcChannelNumber`, `eventNumber`, `jetPtRank`). `pairCount`
-    records in how many MOTH rows it appears (pairs drawn twice, or a jet in several pairs).
-  - `initial_run.sh check` verifies the two sets are equal, for each split.
-- Classes (`jet-classes.yaml`). Together they cover every jet of the MOTH pairs:
+- **Jets:** every jet that is in at least one pair passing §2, written once. Each prep job splits its
+  pairs file into these jets (`scripts/moth/derive_jets.py`, keyed by (`mcChannelNumber`,
+  `eventNumber`, `jetPtRank`); `pairCount` = in how many selected pairs the jet is). So the
+  b-tagger has the same events, folds and selection as MOTH.
+- **Resampled independently of MOTH** (user decision 2026-12-07): UPP `pdf` importance sampling of
+  every QCD class to `resb` in `pt_btagJes` (10 GeV bins from 20 to 200, 50 GeV bins up to 500),
+  `absEta_btagJes` (0.5 bins up to 2.5) and jet `mass` (5 GeV bins up to 60, then 60-100), with
+  open first and last bins. Class ratios 1:1:1:1 (`jets.yaml`). No weights.
+- Classes (`jet-classes.yaml`):
 
   | class | definition | comes from |
   |---|---|---|
-  | `resb` (label 1) | `jetResonant == 1`, i.e. `resonanceBBIndex >= 0` | both jets of the MOTH signal pairs (HH, label 3) |
-  | `qcdb` (label 0) | truth b, not resonant | QCD pairs |
-  | `qcdc` (label 0) | truth c, not resonant | QCD pairs |
-  | `qcdl` (label 0) | light, not resonant | QCD pairs |
+  | `resb` (label 1) | `jetResonant == 1`, i.e. `resonanceBBIndex >= 0` | HH 603404: every resonant jet in a selected pair |
+  | `qcdb` (label 0) | truth b, not resonant | QCD |
+  | `qcdc` (label 0) | truth c, not resonant | QCD |
+  | `qcdl` (label 0) | light, not resonant | QCD |
 
   - A QCD b-jet is therefore background.
-  - `jetResonant` has no truth-label requirement: 0.2 % of the signal-pair jets are not truth b.
-    With the requirement they would fall out of the b-tagger set and break the equality.
-- **Kinematics: weights, not resampling.** Importance sampling of jets would drop jets and break the
-  correspondence. So `derive_jets.py` writes `weight_kin` instead:
-  - every class is weighted to the `resb` distribution in `pt_btagJes` (10 GeV bins from 20 to 200,
-    then 50 GeV bins up to 500, open ends), `absEta_btagJes` (5 bins from 0 to 2.5) and jet `mass`
-    (5 GeV bins up to 60, then 60-100 and 100+);
-  - every class gets the total weight of `resb`;
-  - use `weight_kin` as the per-jet training weight. Test has weight 1.
-  - Expected class sizes in train: `resb` ≈ 2 × 111k jets; `qcdb`, `qcdc`, `qcdl` ≈ 2-4 × 111k each,
-    from the b and c content of the six background pair classes.
-- UPP batch B (`jets.yaml`) writes every derived jet (no resampling). It adds `class_label`, merges,
-  and computes the normalisation and class dicts.
+  - `jetResonant` has no truth-label requirement (0.2 % of the resonant jets are not truth b).
+  - `resb` includes resonant jets that pass only through a pair that is not their H->bb pair: on
+    the full HH file 438,648 resonant jets, against 327,840 jets in the 163,920 signal pairs (+34 %).
+  - Non-resonant jets of HH events are not used.
+- **Test:** neither tagger resamples test. Its QCD jets are exactly the jets of MOTH's QCD test pairs,
+  and its `resb` jets contain every jet of MOTH's signal test pairs (plus the extra resonant jets
+  above). `initial_run.sh check` / the DAG's `check` node verify this.
 - Training target: `resb` against the rest (a 4-class head is optional).
 
 ## 5. Pipeline
@@ -131,37 +129,45 @@ therefore taken from the pairs that pass this selection (§4).
 | step | what | where |
 |---|---|---|
 | 0 | moth2 and moth3 pair files | done |
-| 1 prep (one job per input file, 1996 jobs) | keep the pairs passing §2; add `pair_absEta`, `jetResonant_0/1` and, for moth2, `pairFlavour`. Output to `/dcache/atlas/amaria/upp/moth-initial/ntuples/pairs/<container>/` | `scripts/moth/initial_prep.sh` (`args`, `local`, `job`) running `initial_prep.py` |
-| 2 UPP batch A | `estimate_object_counts`, then `preprocess --split all` (prep, pdf resampling, merge, norm, plot) | `initial_run.sh pairs`, `upp/configs/moth/initial/pairs.yaml` |
-| 3 derive the jets | b-tagger jets = the jets of the MOTH pairs of each split, plus `weight_kin` | `initial_run.sh derive`, `derive_jets.py` |
-| 4 UPP batch B | `preprocess --split all` on the derived jets | `initial_run.sh jets`, `upp/configs/moth/initial/jets.yaml` |
-| 5 checks | jet sets equal for every split (`initial_run.sh check`); on val, per class: pT, mass and eta, and the maximum upsampling; test has all classes and the xsec columns | `derive_jets.py --check`, UPP `--plot` |
+| 1 prep (1996 files, 64 condor jobs) | keep the pairs passing §2; add `pair_absEta`, `jetResonant_0/1` and, for moth2, `pairFlavour`; split them into their jets. Output `ntuples/pairs/<container>/` and `ntuples/jets/<container>/` under `/dcache/atlas/amaria/upp/moth-initial/` | `scripts/moth/initial_prep.sh` (`args`, `local`, `job`) running `initial_prep.py` and `derive_jets.py` |
+| 2a UPP batch A (MOTH) | `estimate_object_counts`, then prep, pdf resampling, merge, norm, plots | `upp/configs/moth/initial/pairs.yaml` |
+| 2b UPP batch B (b-tagger) | the same, independent of 2a | `upp/configs/moth/initial/jets.yaml` |
+| 3 check | test split: jets of MOTH's test pairs vs the b-tagger test jets | `derive_jets.py --check` |
 
 - The prep cuts the pairs already: only ~20-30 % of the QCD pairs pass, so the copies stay small.
   UPP's `global_cuts` (`cuts-pairs-fold0.yaml`) repeat the same cuts and are the reference.
-- The prep outputs go to dCache: `/data/atlas` has 1.2 TB free (98 % full). UPP's own files
-  (`base_dir`) stay on `/data/atlas/users/amaria/upp/moth-initial`.
+- The prep outputs go to dCache (`/data/atlas` is 97 % full). UPP's own files (`base_dir`) stay on
+  `/data/atlas/users/amaria/upp/moth-initial`.
 - The class YAMLs are copied to `base_dir` by `initial_prep.sh args`. UPP resolves `class_config`
   relative to `base_dir`.
 
-Run order, by hand (the condor version wraps the same commands):
+By hand, without condor (small tests):
 ```bash
 cd <this checkout>
 B=/data/atlas/users/amaria/upp/moth-initial
 scripts/moth/initial_prep.sh args /dcache/atlas/amaria/upp/moth-initial $B   # writes $B/prep.args
-# step 1: one `scripts/moth/initial_prep.sh job <line of prep.args>` per line (condor)
-scripts/moth/initial_run.sh pairs    # then: derive, jets, check (or: all)
+scripts/moth/initial_prep.sh local $B          # step 1 here, file by file
+scripts/moth/initial_run.sh pairs              # 2a; then: jets (2b), check (3); or: all
 ```
 
 ## 6. Condor submission
 
 One DAG runs the whole production. `scripts/moth/initial_dag.sh` writes it, and every node runs
-`scripts/moth/initial_node.sh` in the el9 image:
+`scripts/moth/initial_node.sh` in the el9 image. After prep, the two chains are independent and run
+side by side, each split into UPP's own batch units (`scripts/batch/run_stage.sh`):
 
 ```
-prep_000 ... prep_063  (1996 input files packed into ~5 GB groups, at most 4 at a time: dCache)
-  -> pairs (UPP batch A, long) -> derive (medium) -> jets (UPP batch B, medium) -> check (short)
+prep_000 ... prep_063  (1996 files packed into ~5 GB groups)
+  -> pairs_estimate -> pairs_prep_<class>_<split> (7 x 3) -> pairs_rs_<class>_<split> (7 x 3)
+       -> pairs_merge_<split> -> pairs_plot_<split>, pairs_norm (after train)
+  -> jets_estimate  -> jets_prep_<class>_<split>  (4 x 3) -> jets_rs_<class>_<split>  (4 x 3)
+       -> jets_merge_<split>  -> jets_plot_<split>,  jets_norm (after train)
+pairs_merge_test + jets_merge_test -> check
 ```
+
+147 nodes: 64 prep, 50 MOTH, 32 b-tagger, 1 check. At most 4 prep groups and 6 UPP reading nodes
+run at once (dCache). A resampling node starts when every prep node of its split is done (it needs
+the target's histograms); a merge node when every resampling node of its split is done.
 
 ```bash
 cd <this checkout>
@@ -176,26 +182,24 @@ DAGMan is the nanny:
 - every node has `RETRY 3`: a failed node runs up to 4 times in all;
 - a job held for 10 minutes is removed (`periodic_remove`). The node then fails and is retried, so
   a hold does not stall the DAG. The hold reason stays in `logs/initial.log`;
-- every retry asks for more memory: base x (1 + retry), e.g. `pairs` 16, 32, 48, 64 GB;
-- a prep group skips the files whose output already exists, so a retry redoes only the
+- every retry asks for more memory: base x (1 + retry), e.g. UPP nodes 16, 32, 48, 64 GB;
+- a prep group skips the files whose outputs already exist, so a retry redoes only the
   missing ones. An output appears only when it is complete (`.part`, then rename);
-- the UPP steps start over on a retry (their outputs are overwritten);
+- the UPP stages start over on a retry (their outputs are overwritten);
 - when a node has used its retries, DAGMan finishes what does not depend on it, then stops and
   writes a rescue DAG. Fix the cause, then resume with the same `condor_submit_dag` command.
   `initial_dag.sh` refuses to overwrite a directory that holds DAGMan files.
 
-Settings (environment of `initial_dag.sh`): `GROUP_GB` (5), `MAX_PREP` (4), `RETRIES` (3),
-`PREP_MEMORY` (8), `PAIRS_MEMORY` (16), `DERIVE_MEMORY` (8), `JETS_MEMORY` (16), `CHECK_MEMORY` (8),
-all in GB for the first attempt.
+Settings (environment of `initial_dag.sh`): `PAIRS_CFG`, `JETS_CFG`, `GROUP_GB` (5), `MAX_PREP` (4),
+`MAX_READ` (6), `RETRIES` (3), `PREP_MEMORY` (12), `UPP_MEMORY` (16), memory in GB for the first attempt.
 
 Outputs:
 
 | step | where |
 |---|---|
-| prep | `/dcache/atlas/amaria/upp/moth-initial/ntuples/pairs/<container>/` |
-| MOTH (batch A) | `/data/atlas/users/amaria/upp/moth-initial/pairs-fold0/output/` (`pp_output_{train,val,test}*`, norm and class dicts, plots) |
-| derived jets | `/data/atlas/users/amaria/upp/moth-initial/jets-derived/` |
-| b-tagger (batch B) | `/data/atlas/users/amaria/upp/moth-initial/jets-fold0/output/` |
+| prep | `/dcache/atlas/amaria/upp/moth-initial/ntuples/{pairs,jets}/<container>/` |
+| MOTH | `/data/atlas/users/amaria/upp/moth-initial/pairs-fold0/output/` (`pp_output_{train,val,test}*`, norm and class dicts, plots) |
+| b-tagger | `/data/atlas/users/amaria/upp/moth-initial/jets-fold0/output/` (same layout) |
 
 ## 7. Statistics (estimates from the 2026-12-05 scan, after §2)
 
@@ -209,10 +213,11 @@ Train is 3/4 x 9/10 = 67.5 % of the events, val 7.5 %, test (fold 0) 25 %.
 
 - Measured on the full HH file after the prep: 163,920 signal pairs (of 206,397). That matches the
   estimate.
-- b-tagger: the jets of the MOTH pairs, so about 2 × 111k `resb` jets in train, plus the QCD jets of
-  the ~670k background pairs. The b-tagger statistics follow MOTH's.
+- b-tagger (§4): ~296k `resb` jets in train (438,648 resonant jets in the HH file x 67.5 %), and a
+  QCD jet in ~1.5-1.8 selected pairs (measured on the subset), so ~11-15M `qcdb`, ~1.4-1.8M
+  `qcdc` and ~20-27M `qcdl` train jets to draw from. At 1:1:1:1 the signal sets the size.
 - **Training**: enough for an *initial* training, but signal-limited.
-  - At 1:1 that is ~0.8M pairs for MOTH and ~0.9M jets for the b-tagger, against tens of millions
+  - At 1:1 that is ~0.8M pairs for MOTH and ~1.2M jets for the b-tagger, against tens of millions
     for GN2-class models. The `cc` class is close to the signal count.
   - Cheap ways to multiply the signal:
     - mc23a 603404 p7299: x2;
@@ -236,8 +241,11 @@ Train is 3/4 x 9/10 = 67.5 % of the events, val 7.5 %, test (fold 0) 25 %.
 
 1. m_jj 80-140 GeV and pair pT 40-450 GeV are the cuts "designed at first". Confirm, or revert to 110-130 GeV.
 2. Signal = HH 603404 `pairLabel == 3` (no W').
-3. ~~Where the b-tagger jets come from~~: decided 2026-12-05. They are exactly the jets of the MOTH
-   pairs of each split (§4), with kinematic weights instead of resampling.
+3. ~~Where the b-tagger jets come from~~: decided 2026-12-07. Every jet of the selected pairs,
+   importance-sampled on its own (§4); the test jets are the same for both taggers.
 4. Drop b-filtered JZ5-JZ8, or keep them weighted by cross-section within each class.
 5. MOTH resampling in (pT, m, |eta|) of the **pair**, or in pT/eta of each jet.
-6. Background-to-signal ratio per class (1:1, or more background, since background is plentiful).
+6. Background-to-signal ratio per class (1:1, or more background, since background is plentiful),
+   for both taggers.
+7. b-tagger `resb`: every resonant jet of a selected pair (+34 % over the jets of MOTH's signal
+   pairs, default), or only the jets of the H->bb (label-3) pairs.

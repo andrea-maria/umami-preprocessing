@@ -1,29 +1,26 @@
-"""Derive the b-tagger jets from the MOTH (pair) UPP output.
+"""Split a MOTH pairs file into the unique jets of its pairs (b-tagger inputs).
 
-Both trainings then use the same jets (README, MOTH section 4). For one MOTH output file
-(one split, e.g. pp_output_train.h5), write every jet of its pairs exactly once: a jet is
-identified by (mcChannelNumber, eventNumber, jetPtRank). Hence
-- every b-tagger jet belongs to at least one MOTH pair of the same split, and
-- both jets of every MOTH pair are b-tagger jets of that split.
-Pairs drawn several times by the importance sampling give their jets once; ``pairCount``
-says in how many rows of the MOTH file the jet appears.
+Run by scripts/moth/initial_prep.sh on every prepped pairs file (README, MOTH section 4):
+the b-tagger jets are every jet that is in at least one pair passing the common selection,
+written once. A jet is identified by (mcChannelNumber, eventNumber, jetPtRank);
+``pairCount`` says in how many pairs of the file it appears. Both taggers are then resampled
+independently by UPP (pairs.yaml, jets.yaml).
 
 Output: ``jets`` (event fields of ``pairs`` and every ``<var>_0/_1`` as ``<var>``, plus
-``pairCount`` and ``weight_kin``) and one dataset per ``pair_<name>`` (``<name>``: that
-jet's half of the slots, without ``jet_slot``). The pair-level fields (pair_*, pairLabel,
-pairFlavour, pairResonance*, class_label, ...) are dropped.
+``pairCount``) and one dataset per ``pair_<name>`` (``<name>``: that jet's half of the
+slots, without ``jet_slot``). The pair-level fields (pair_*, pairLabel, pairFlavour,
+pairResonance*, class_label, ...) are dropped. Every jet must fall in one class of
+upp/configs/moth/initial/jet-classes.yaml (resb = jetResonant 1; qcdb, qcdc, qcdl = truth b,
+c, light with jetResonant 0); the class counts are printed.
 
-``weight_kin``: the b-tagger classes cannot be resampled without breaking the jet
-correspondence, so their kinematics are equalised with weights instead. Classes
-(as in upp/configs/moth/initial/jet-classes.yaml): resb = jetResonant 1, qcdb = truth b,
-qcdc = truth c, qcdl = light, all with jetResonant 0. Each class is weighted to the resb
-distribution in (pt_btagJes, absEta_btagJes, mass) with the bins below, and normalised so
-that every class has the total weight of resb (resb itself has weight 1). Jets in a bin
-where resb has none get weight 0.
+``--check`` compares the jets of MOTH (UPP output) pairs with b-tagger (UPP output) jets, for
+the test split (neither tagger resamples test): the sets must be equal, except for the
+``--superset-dsid`` samples (HH), where the b-tagger may hold more jets. Its resb class is
+every resonant jet of any selected pair, MOTH's signal only the label-3 (H->bb) pairs.
 
 Usage:
-  python derive_jets.py --moth MOTH_FILE --jets JETS_OUT [--no-weights]
-  python derive_jets.py --check --moth MOTH_FILE... --jets JETS_FILE...  # sets must be equal
+  python derive_jets.py --pairs PAIRS_FILE --jets JETS_OUT
+  python derive_jets.py --check --pairs MOTH_FILE... --jets JETS_FILE... [--superset-dsid D...]
 """
 
 from __future__ import annotations
@@ -46,14 +43,6 @@ RANK = "jetPtRank"
 PAIR_ONLY_PREFIXES = ("pair_", "pairLabel", "pairFlavour", "pairResonance", "pairCount")
 PAIR_ONLY = {"class_label", "flavour_label"}
 CLASSES = {"resb": 0, "qcdb": 1, "qcdc": 2, "qcdl": 3}
-# same bins as the old jets.yaml resampling; the first and last bins are open-ended
-WEIGHT_BINS = {
-    "pt_btagJes": np.concatenate(
-        [[-np.inf], np.linspace(20e3, 200e3, 19), np.linspace(250e3, 500e3, 6), [np.inf]]
-    ),
-    "absEta_btagJes": np.concatenate([np.linspace(0, 2.5, 6), [np.inf]]),
-    "mass": np.concatenate([[-np.inf], np.linspace(5e3, 60e3, 12), [100e3, np.inf]]),
-}
 
 
 def jet_class(truth_label: np.ndarray, resonant: np.ndarray) -> np.ndarray:
@@ -64,43 +53,6 @@ def jet_class(truth_label: np.ndarray, resonant: np.ndarray) -> np.ndarray:
     cls[(resonant == 0) & (truth_label == 5)] = CLASSES["qcdb"]
     cls[resonant == 1] = CLASSES["resb"]
     return cls
-
-
-def kinematic_weights(jets: np.ndarray, cls: np.ndarray) -> tuple[np.ndarray, dict]:
-    """Return per-jet weights equalising each class to resb, and a summary."""
-    idx = tuple(
-        np.clip(np.digitize(jets[v].astype(np.float64), b) - 1, 0, len(b) - 2)
-        for v, b in WEIGHT_BINS.items()
-    )
-    shape = tuple(len(b) - 1 for b in WEIGHT_BINS.values())
-    flat = np.ravel_multi_index(idx, shape)
-    n_bins = int(np.prod(shape))
-    target = np.bincount(flat[cls == 0], minlength=n_bins).astype(np.float64)
-    n_target = target.sum()
-    weights = np.zeros(len(jets), dtype=np.float32)
-    summary = {}
-    for name, c in CLASSES.items():
-        sel = cls == c
-        if not sel.any():
-            continue
-        if c == 0:
-            weights[sel] = 1.0
-        else:
-            hist = np.bincount(flat[sel], minlength=n_bins).astype(np.float64)
-            ratio = np.divide(target, hist, out=np.zeros(n_bins), where=hist > 0)
-            w = ratio[flat[sel]]
-            if w.sum() > 0:
-                w *= n_target / w.sum()
-            weights[sel] = w
-        w = weights[sel]
-        summary[name] = {
-            "jets": int(sel.sum()),
-            "sum_w": float(w.sum()),
-            "max_w": float(w.max()),
-            "zero_w_frac": float((w == 0).mean()),
-            "n_eff": float(w.sum() ** 2 / max((w.astype(np.float64) ** 2).sum(), 1e-30)),
-        }
-    return weights, summary
 
 
 def jet_keys(pairs: h5py.Dataset) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -131,10 +83,9 @@ def jet_keys(pairs: h5py.Dataset) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     return row[pick][by_row], slot[pick][by_row], count[by_row]
 
 
-def derive(
-    moth_path: Path, out_path: Path, weights: bool = True, rows_per_chunk: int = 200_000
-) -> dict:
-    with h5py.File(moth_path, "r") as src:
+def derive(pairs_path: Path, out_path: Path, rows_per_chunk: int = 200_000) -> dict:
+    """Write the unique jets of the pairs in `pairs_path` to `out_path`; return counts."""
+    with h5py.File(pairs_path, "r") as src:
         pairs = src["pairs"]
         names = pairs.dtype.names
         stems = [n[:-2] for n in names if n.endswith("_0") and n[:-2] + "_1" in names]
@@ -146,13 +97,12 @@ def derive(
         ]
         for need in ("HadronConeExclTruthLabelID", "jetResonant", RANK):
             if need not in stems:
-                raise KeyError(f"{moth_path}: no {need}_0/_1 in pairs (add it to the variables)")
+                raise KeyError(f"{pairs_path}: no {need}_0/_1 in pairs")
         jet_dtype = np.dtype(
             [
                 *((n, pairs.dtype[n]) for n in event_fields),
                 *((s, pairs.dtype[s + "_0"]) for s in stems),
                 ("pairCount", np.int32),
-                ("weight_kin", np.float32),
             ]
         )
         constituents = {}
@@ -163,7 +113,7 @@ def derive(
 
         rows, slots, counts = jet_keys(pairs)
 
-        # one pass for the jet variables (needed in full for the weights)
+        # one pass for the jet variables
         jets = np.zeros(rows.size, dtype=jet_dtype)
         bounds = np.searchsorted(
             rows, np.arange(0, pairs.shape[0] + rows_per_chunk, rows_per_chunk)
@@ -180,16 +130,17 @@ def derive(
         cls = jet_class(jets["HadronConeExclTruthLabelID"], jets["jetResonant"])
         if (cls < 0).any():
             bad = np.unique(jets["HadronConeExclTruthLabelID"][cls < 0])
-            raise ValueError(f"{moth_path}: {int((cls < 0).sum())} jets in no class (labels {bad})")
-        summary: dict[str, Any] = {"pairs": int(pairs.shape[0]), "jets": int(rows.size)}
-        if weights:
-            jets["weight_kin"], summary["weights"] = kinematic_weights(jets, cls)
-        else:
-            jets["weight_kin"] = 1.0
-            summary["classes"] = {k: int((cls == v).sum()) for k, v in CLASSES.items()}
+            raise ValueError(
+                f"{pairs_path}: {int((cls < 0).sum())} jets in no class (labels {bad})"
+            )
+        summary: dict[str, Any] = {
+            "pairs": int(pairs.shape[0]),
+            "jets": int(rows.size),
+            "classes": {k: int((cls == v).sum()) for k, v in CLASSES.items()},
+        }
 
         def fill(out):
-            out.attrs["derive_jets"] = json.dumps({"source": str(moth_path), **summary})
+            out.attrs["derive_jets"] = json.dumps({"source": str(pairs_path), **summary})
             app = Appender(out, "jets", jet_dtype, (), pairs, FILTERS)
             app.append(jets)
             for name, (new, dtype, k) in constituents.items():
@@ -210,42 +161,38 @@ def derive(
     return summary
 
 
-def check(moth_paths: list[Path], jets_paths: list[Path]) -> dict:
-    """Compare the set of jets of the MOTH pairs with the set of b-tagger jets."""
+def _keys(rows: np.ndarray, rank: str) -> np.ndarray:
+    """Return the (mcChannelNumber, eventNumber, jetPtRank) records of `rows`."""
+    return np.rec.fromarrays([rows[f].astype(np.int64) for f in (*KEY, rank)])
+
+
+def check(
+    moth_paths: list[Path], jets_paths: list[Path], superset_dsids: tuple[int, ...] = ()
+) -> dict:
+    """Compare the set of jets of the MOTH pairs with the set of b-tagger jets.
+
+    Equal sets are required, except for the `superset_dsids` samples, where every jet of the
+    MOTH pairs must be a b-tagger jet but the b-tagger may have more.
+    """
     pair_keys, jet_keys_ = [], []
     for p in moth_paths:
         with h5py.File(p, "r") as f:
             c = f["pairs"].fields([*KEY, RANK + "_0", RANK + "_1"])[:]
-            for s in ("_0", "_1"):
-                pair_keys.append(
-                    np.rec.fromarrays(
-                        [
-                            c[KEY[0]].astype(np.int64),
-                            c[KEY[1]].astype(np.int64),
-                            c[RANK + s].astype(np.int64),
-                        ]
-                    )
-                )
+            pair_keys += [_keys(c, RANK + s) for s in ("_0", "_1")]
     for p in jets_paths:
         with h5py.File(p, "r") as f:
-            c = f["jets"].fields([*KEY, RANK])[:]
-            jet_keys_.append(
-                np.rec.fromarrays(
-                    [
-                        c[KEY[0]].astype(np.int64),
-                        c[KEY[1]].astype(np.int64),
-                        c[RANK].astype(np.int64),
-                    ]
-                )
-            )
+            jet_keys_.append(_keys(f["jets"].fields([*KEY, RANK])[:], RANK))
     a = np.unique(np.concatenate(pair_keys))
     jk = np.concatenate(jet_keys_)
     b = np.unique(jk)
+    extra = np.setdiff1d(b, a)
+    in_superset = np.isin(extra["f0"], np.asarray(superset_dsids, dtype=np.int64))
     result = {
         "jets_of_pairs": int(a.size),
         "btag_jets": int(jk.size),
         "btag_duplicates": int(jk.size - b.size),
-        "btag_not_in_pairs": int(np.setdiff1d(b, a).size),
+        "btag_not_in_pairs": int((~in_superset).sum()),
+        "btag_not_in_pairs_allowed": int(in_superset.sum()),
         "pair_jets_not_in_btag": int(np.setdiff1d(a, b).size),
     }
     result["ok"] = (
@@ -259,26 +206,30 @@ def check(moth_paths: list[Path], jets_paths: list[Path]) -> dict:
 def main(argv=None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument(
-        "--check", action="store_true", help="compare MOTH_FILE(s) and JETS_FILE(s)"
+        "--check", action="store_true", help="compare MOTH pairs file(s) and jets file(s)"
     )
-    parser.add_argument("--no-weights", action="store_true", help="weight_kin = 1 (e.g. test)")
-    parser.add_argument(
-        "--moth", type=Path, nargs="+", required=True, help="MOTH UPP output file(s)"
-    )
+    parser.add_argument("--pairs", type=Path, nargs="+", required=True, help="pairs file(s)")
     parser.add_argument(
         "--jets", type=Path, nargs="+", required=True, help="jets output / file(s) to check"
     )
+    parser.add_argument(
+        "--superset-dsid",
+        type=int,
+        nargs="*",
+        default=[],
+        help="--check: samples where the b-tagger may hold jets that are in no MOTH pair",
+    )
     args = parser.parse_args(argv)
     if args.check:
-        result = check(args.moth, args.jets)
+        result = check(args.pairs, args.jets, tuple(args.superset_dsid))
         print(json.dumps(result))
         if not result["ok"]:
             raise SystemExit(1)
         return
-    if len(args.moth) != 1 or len(args.jets) != 1:
-        parser.error("derive takes one --moth file and one --jets output")
+    if len(args.pairs) != 1 or len(args.jets) != 1:
+        parser.error("deriving takes one --pairs file and one --jets output")
     args.jets[0].parent.mkdir(parents=True, exist_ok=True)
-    print(json.dumps(derive(args.moth[0], args.jets[0], weights=not args.no_weights)))
+    print(json.dumps(derive(args.pairs[0], args.jets[0])))
 
 
 if __name__ == "__main__":

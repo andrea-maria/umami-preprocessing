@@ -1,24 +1,40 @@
-# MOTH initial training, batch B: benchmark b-tagger, fold 0.
+# MOTH initial training, batch B: benchmark b-tagger, fold 0, IMPORTANCE SAMPLING (pdf method).
 # Plan: README.md, section "MOTH: preprocessing for the initial training".
-# The jets are NOT sampled here. They are the jets of the MOTH pairs of batch A
-# (pairs.yaml), split by scripts/moth/derive_jets.py from its output, one file per split
-# (and per test sample) in <ntuple_dir>/jets-derived/ (one directory: UPP builds a VDS over it):
-#   every b-tagger jet is in at least one MOTH pair of the same split, and both jets of every
-#   MOTH pair are b-tagger jets (user requirement 2026-12-05, checked by derive_jets.py --check).
-# Importance sampling of the jets would drop some of them and break that, so the per-class
-# (pt_btagJes, absEta_btagJes, mass) shapes are equalised to the resonant b-jets with the
-# weight `weight_kin` (derive_jets.py) instead: use it as the per-jet training weight.
+# Inputs: jet files written by scripts/moth/initial_prep.sh (derive_jets.py) next to the pair
+# files, under <ntuple_dir>/jets/<container>/: every jet that is in at least one pair passing
+# the common selection, once. So the b-tagger sees the same events, folds and selection as
+# MOTH, but is resampled on its own (user decision 2026-12-07): its training jets are not
+# tied to the pairs MOTH draws.
 # Classes (jet-classes.yaml, copied to base_dir by initial_prep.sh args):
-#   0 resb = jets of the MOTH signal pairs (resonanceBBIndex >= 0), label 1 of the training;
-#   1-3 qcdb, qcdc, qcdl = QCD b-, c- and light jets (label 0).
-# Every jet is written (num_global_objects -1, no resampling); this step only adds the class
-# labels, merges, and computes the normalisation and class dicts.
+#   0 resb = resonant jets (jetResonant 1) of HH->4b 603404: every H->b jet in a selected pair;
+#   1-3 qcdb, qcdc, qcdl = QCD b-, c- and light jets, from inclusive JZ1-4 (moth2) and
+#   b-filtered JZ1-4 (moth3) together (one sample, as in pairs.yaml).
+# Resampling: every QCD class is drawn with replacement so that its joint
+# (pt_btagJes, absEta_btagJes, mass) distribution is the resb one; resb is not resampled.
+# Counts: 1:1:1:1 in train and val; test keeps everything (natural mix, never resampled).
+# Test: its QCD jets are exactly the jets of MOTH's test pairs; its resb jets include the
+# jets of MOTH's signal pairs, plus resonant jets selected only through another pair
+# (derive_jets.py --check --superset-dsid 603404).
+# Training target: resb (label 1) against the rest (label 0): a QCD b-jet is background.
 variables: !include jets-variables.yaml
 global_cuts: !include ../split-fold0.yaml
 
-derived: &derived
-  name: derived
-  pattern: jets-derived/*.h5
+hh4b: &hh4b
+  name: hh4b
+  pattern: jets/user.amaria.moth2.603404.*/*.h5
+qcd: &qcd
+  name: qcd
+  # read the containers in proportion to what they have, not equally
+  equal_global_objects: False
+  pattern:
+    - jets/user.amaria.moth2.801166.*/*.h5
+    - jets/user.amaria.moth2.801167.*/*.h5
+    - jets/user.amaria.moth2.801168.*/*.h5
+    - jets/user.amaria.moth2.801169.*/*.h5
+    - jets/mc23_13p6TeV.802067.*/*.h5
+    - jets/mc23_13p6TeV.800285.*/*.h5
+    - jets/mc23_13p6TeV.800286.*/*.h5
+    - jets/mc23_13p6TeV.800287.*/*.h5
 
 selection: &selection
   name: selection
@@ -28,17 +44,47 @@ components:
   - region:
       <<: *selection
     sample:
-      <<: *derived
-    classes: [resb, qcdb, qcdc, qcdl]
-    num_global_objects: -1
-    num_global_objects_val: -1
+      <<: *hh4b
+    classes: [resb]
+    num_global_objects: auto
     num_global_objects_test: -1
+
+  - region:
+      <<: *selection
+    sample:
+      <<: *qcd
+    classes: [qcdb, qcdc, qcdl]
+    num_global_objects: auto
+    num_global_objects_test: -1
+
+auto_counts:
+  class_ratios:
+    resb: 1
+    qcdb: 1
+    qcdc: 1
+    qcdl: 1
+
+resampling:
+  target: resb
+  method: pdf
+  sampling_fraction: auto
+  # every value must fall inside the bins (an out-of-range object would index past the
+  # histogram): the first and last bins of each variable are wide open
+  variables:
+    pt_btagJes:
+      bins: [[0, 20_000, 1], [20_000, 200_000, 18], [200_000, 500_000, 6], [500_000, 100_000_000, 1]]
+    absEta_btagJes:
+      bins: [[0, 2.5, 5], [2.5, 20, 1]]
+    mass:
+      bins: [[-100_000_000, 0, 1], [0, 60_000, 12], [60_000, 100_000, 1], [100_000, 100_000_000, 1]]
 
 global:
   global_name: jets
   class_config: jet-classes.yaml
   batch_size: 300_000
+  # objects per component used for the resampling histograms
+  num_global_objects_estimate: 2_000_000
   base_dir: /data/atlas/users/amaria/upp/moth-initial
-  ntuple_dir: /data/atlas/users/amaria/upp/moth-initial
+  ntuple_dir: /dcache/atlas/amaria/upp/moth-initial/ntuples
   components_dir: jets-fold0/components
   out_dir: jets-fold0/output

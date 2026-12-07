@@ -5,11 +5,14 @@
 # Usage:
 #   initial_prep.sh args  <out_base> <upp_base> [--force]  # write <upp_base>/prep.args, copy the class yamls
 #   initial_prep.sh local <upp_base> [N]                   # run the first N (default all) lines here
-#   initial_prep.sh job   <input> <output>                 # what one job runs (= one line of prep.args)
+#   initial_prep.sh job   <input> <output>                 # one job (= one line of prep.args):
+#                                                          # the pairs output and its jets
 #
 # Each line of prep.args is "<input> <output>", with output
-# <out_base>/ntuples/pairs/<container>/<input file name>. `args` lists only inputs whose
-# output is not there yet, so rerunning it after a partial run gives the missing ones.
+# <out_base>/ntuples/pairs/<container>/<input file name>. A job also writes the jets of the
+# selected pairs (derive_jets.py) to the same path under ntuples/jets/ (jets_path below).
+# `args` lists only inputs whose two outputs are not both there yet, so rerunning it after a
+# partial run gives the missing ones.
 # On condor, scripts/moth/initial_dag.sh packs the lines of prep.args into groups and runs
 # them as DAG nodes (at most a few reading dCache at once).
 #
@@ -52,7 +55,7 @@ write_args() {
                 [[ -e "${file}" ]] || continue
                 found=1
                 out="${out_base}/ntuples/pairs/$(basename "${container}")/$(basename "${file}")"
-                if [[ -e "${out}" && "${force}" != "--force" ]]; then
+                if [[ -e "${out}" && -e "$(jets_path "${out}")" && "${force}" != "--force" ]]; then
                     n_done=$((n_done + 1))
                     continue
                 fi
@@ -74,6 +77,15 @@ write_args() {
     echo "${args_file}: ${n_new} job(s), ${n_done} input(s) already done"
 }
 
+jets_path() {  # jets_path <pairs output>: the jets output next to it (ntuples/jets/...)
+    local jets="${1/\/ntuples\/pairs\//\/ntuples\/jets\/}"
+    if [[ "${jets}" == "$1" ]]; then
+        echo "ERROR: output $1 is not under .../ntuples/pairs/" >&2
+        exit 1
+    fi
+    echo "${jets}"
+}
+
 copy_out() {  # copy_out <local file> <destination>: .part, size check, rename
     local src="$1" dst="$2"
     local part
@@ -93,7 +105,8 @@ cleanup() { [[ -n "${SCRATCH}" ]] && rm -rf "${SCRATCH}"; }
 
 run_job() {
     [[ $# -eq 2 ]] || usage
-    local input="$1" output="$2"
+    local input="$1" output="$2" jets
+    jets="$(jets_path "${output}")"
     SCRATCH="$(mktemp -d "${_CONDOR_SCRATCH_DIR:-${TMPDIR:-/tmp}}/moth_prep.XXXXXX")"
     trap cleanup EXIT
     # shellcheck disable=SC1091
@@ -104,6 +117,9 @@ run_job() {
     # shellcheck disable=SC2086
     python "${SCRIPT_DIR}/initial_prep.py" "${SCRATCH}/in.h5" "${SCRATCH}/out.h5" \
         --source "${input}" ${PREP_ARGS}
+    python "${SCRIPT_DIR}/derive_jets.py" --pairs "${SCRATCH}/out.h5" --jets "${SCRATCH}/jets.h5"
+    # jets first: the pairs output then marks a finished job (initial_node.sh checks both)
+    copy_out "${SCRATCH}/jets.h5" "${jets}"
     copy_out "${SCRATCH}/out.h5" "${output}"
     echo "==== done $(date)"
 }

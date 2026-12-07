@@ -1,16 +1,14 @@
 #!/usr/bin/env bash
-# Steps 2-5 of the MOTH initial-training preprocessing (README, MOTH section 5), after
-# initial_prep.sh has written the pair files.
+# The UPP steps of the MOTH initial-training preprocessing (README, MOTH section 5), run here in
+# one go, after initial_prep.sh has written the pair and jet files. On condor,
+# scripts/moth/initial_dag.sh runs the same steps split into parallel jobs instead.
 #
 # Usage: initial_run.sh <step> [pairs.yaml] [jets.yaml]
 #   pairs   UPP batch A (MOTH): estimate_object_counts, then preprocess --split all
-#   derive  b-tagger jets = the jets of the MOTH pairs, per split and test sample:
-#           <jets ntuple_dir>/jets-derived/<MOTH output name> (weight_kin; none for test)
-#   jets    UPP batch B (b-tagger) on the derived jets: preprocess --split all
-#   check   per split: the jets of the MOTH output pairs == the b-tagger output jets
-#   all     the four in turn
-# Defaults: upp/configs/moth/initial/{pairs,jets}.yaml of this checkout. Each step needs the
-# previous one; on condor, initial_dag.sh runs them as DAG nodes.
+#   jets    UPP batch B (b-tagger): estimate_object_counts, then preprocess --split all
+#   check   test split: the jets of MOTH's test pairs == the b-tagger test jets (HH: a subset)
+#   all     the three in turn (pairs and jets are independent of each other)
+# Defaults: upp/configs/moth/initial/{pairs,jets}.yaml of this checkout.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -20,7 +18,7 @@ PAIRS_CFG="$(realpath "${2:-${REPO}/upp/configs/moth/initial/pairs.yaml}")"
 JETS_CFG="$(realpath "${3:-${REPO}/upp/configs/moth/initial/jets.yaml}")"
 UPP_VENV="${UPP_VENV-/project/atlas/Users/amaria/umami-preprocessing/.venv}"
 
-usage() { sed -n '2,15p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '2,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 2; }
 [[ -n "${STEP}" ]] || usage
 
 # shellcheck disable=SC1091
@@ -54,48 +52,25 @@ run_pairs() {
     preprocess --config "${PAIRS_CFG}" --split all
 }
 
-run_derive() {
-    local moth_out jets_base split f weights
-    moth_out="$(cfg_path "${PAIRS_CFG}" out_dir)"
-    jets_base="$(cfg_path "${JETS_CFG}" ntuple_dir)/jets-derived"
-    for split in train val test; do
-        weights=()
-        [[ "${split}" == test ]] && weights=(--no-weights)
-        # one directory for all splits (UPP builds a VDS over it); the names carry the split
-        mkdir -p "${jets_base}"
-        local found=0
-        while read -r f; do
-            [[ -n "${f}" ]] || continue
-            found=1
-            echo "== derive ${split}: $(basename "${f}")"
-            python "${SCRIPT_DIR}/derive_jets.py" --moth "${f}" \
-                --jets "${jets_base}/$(basename "${f}")" "${weights[@]}"
-        done < <(outputs "${moth_out}" "${split}")
-        [[ "${found}" == 1 ]] || { echo "ERROR: no MOTH ${split} output in ${moth_out}" >&2; exit 1; }
-    done
-}
-
 run_jets() {
+    estimate_object_counts --config "${JETS_CFG}"
     preprocess --config "${JETS_CFG}" --split all
 }
 
 run_check() {
-    local moth_out jets_out split
-    moth_out="$(cfg_path "${PAIRS_CFG}" out_dir)"
-    jets_out="$(cfg_path "${JETS_CFG}" out_dir)"
-    for split in train val test; do
-        mapfile -t m < <(outputs "${moth_out}" "${split}")
-        mapfile -t j < <(outputs "${jets_out}" "${split}")
-        echo "== check ${split}: ${#m[@]} MOTH file(s), ${#j[@]} b-tagger file(s)"
-        python "${SCRIPT_DIR}/derive_jets.py" --check --moth "${m[@]}" --jets "${j[@]}"
-    done
+    local m j
+    mapfile -t m < <(outputs "$(cfg_path "${PAIRS_CFG}" out_dir)" test)
+    mapfile -t j < <(outputs "$(cfg_path "${JETS_CFG}" out_dir)" test)
+    echo "== check test: ${#m[@]} MOTH file(s), ${#j[@]} b-tagger file(s)"
+    [[ ${#m[@]} -gt 0 && ${#j[@]} -gt 0 ]] || { echo "ERROR: test outputs missing" >&2; exit 1; }
+    python "${SCRIPT_DIR}/derive_jets.py" --check --pairs "${m[@]}" --jets "${j[@]}" \
+        --superset-dsid 603404
 }
 
 case "${STEP}" in
     pairs) run_pairs ;;
-    derive) run_derive ;;
     jets) run_jets ;;
     check) run_check ;;
-    all) run_pairs; run_derive; run_jets; run_check ;;
+    all) run_pairs; run_jets; run_check ;;
     *) usage ;;
 esac
