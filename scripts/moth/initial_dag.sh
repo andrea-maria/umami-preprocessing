@@ -152,7 +152,7 @@ node() {  # node <name> <category> <memory GB> <disk KB> <initial_node.sh args..
 
 chain() {  # chain <name> <config>: the UPP nodes of one config
     local c="$1" cfg="$2" region comp split cat i
-    local -a comps=() regions=() preps rss
+    local -a comps=() regions=() preps rss train_preps=()
     while read -r region comp; do
         regions+=("${region}")
         comps+=("${comp}")
@@ -180,8 +180,14 @@ chain() {  # chain <name> <config>: the UPP nodes of one config
             rss+=("${c}_rs_${comps[$i]}_${split}")
         done
         echo "PARENT ${c}_estimate CHILD ${preps[*]}"
-        # the resampling of a component needs the histograms of the target component
-        echo "PARENT ${preps[*]} CHILD ${rss[*]}"
+        # the resampling of every split needs the histograms of the components, which only
+        # the train --prep jobs write; and the prep of its own split
+        [[ "${split}" == train ]] && train_preps=("${preps[@]}")
+        if [[ "${split}" == train ]]; then
+            echo "PARENT ${preps[*]} CHILD ${rss[*]}"
+        else
+            echo "PARENT ${train_preps[*]} ${preps[*]} CHILD ${rss[*]}"
+        fi
         node "${c}_merge_${split}" "${cat}" "${UPP_MEMORY}" 2000000 upp "${cfg}" merge "${split}"
         echo "PARENT ${rss[*]} CHILD ${c}_merge_${split}"
         node "${c}_plot_${split}" medium "${UPP_MEMORY}" 2000000 upp "${cfg}" plotting "${split}"
