@@ -30,7 +30,20 @@ Status (2026-12-07):
   sampling and kept only ~3 % of the QCD jets.
 - Tested on a real subset (HH, inclusive JZ1, one b-filtered file per JZ1-4 slice): prep (pairs
   and jets), both UPP chains, and the test check.
-- Condor (§6): one DAG, `scripts/moth/initial_dag.sh`, 147 nodes with retries. Not submitted yet.
+- Condor (§6): one DAG, `scripts/moth/initial_dag.sh`, 147 nodes with retries.
+- **Fold-0 production done (2026-12-07, 01:22-09:02)**, outputs in §6:
+  - prep: 1996 inputs -> 114 GB of pairs and 122 GB of jets on dCache;
+  - MOTH train: 109,376 pairs per class (7 classes, set by the signal), val 12,276 per class;
+    test: 52 GB of QCD pairs (natural mix) + 0.2 GB of HH;
+  - b-tagger train: 292,837 jets per class (4 classes), val 32,694 per class; test 39.5 GB + 0.2 GB;
+  - reuse in the resampling (written / unique): 1.06-1.12 everywhere, except MOTH `cc`
+    (1.80; up to 12 copies of one pair, 60,676 unique train pairs): the thin class (§7);
+  - test check: the 18,343,907 jets of MOTH's test pairs are all b-tagger test jets, no
+    duplicates; the b-tagger has 27,752 more (HH resonant jets selected through other pairs);
+  - issues met and fixed on the way: UPP's input sample check (inclusive and b-filtered QCD
+    differ by x144 in size, now skipped in the prep nodes); val/test resampling started before the
+    train prep had written the histograms (dependency added); the MOTH test merge needed 32 GB
+    (the retry asked for it).
 
 ## 1. Inputs
 
