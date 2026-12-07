@@ -106,7 +106,9 @@ case "${MODE}" in
     prepare)
         need_args 2 "prepare" "$@"
         echo "Start preparation for $1 ($2). Processing..."
-        run_preprocess --prep --component "$1" --split "$2"
+        # UPP_PREP_ARGS: extra preprocess flags, e.g. --skip-sample-check
+        # shellcheck disable=SC2086
+        run_preprocess --prep --component "$1" --split "$2" ${UPP_PREP_ARGS:-}
         ;;
 
     resampling)

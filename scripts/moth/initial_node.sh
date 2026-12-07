@@ -51,6 +51,10 @@ case "${mode}" in
         [[ $# -ge 2 ]] || usage
         export UPP_IMAGE=none
         export UPP_VENV="${UPP_VENV:-/project/atlas/Users/amaria/umami-preprocessing/.venv}"
+        # The qcd samples mix a few big inclusive JZ files with hundreds of small b-filtered
+        # ones on purpose: UPP's input sample check (object counts within a factor 10 across
+        # the patterns of a sample) does not apply and would stop every --prep job.
+        export UPP_PREP_ARGS="--skip-sample-check"
         # condor_batch.sh activates the venv and puts this checkout's upp first on PYTHONPATH
         exec "${REPO}/scripts/batch/condor_batch.sh" "$@"
         ;;
